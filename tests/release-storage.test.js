@@ -40,7 +40,7 @@ test('production entry points use the existing saves and enable analytics and th
     ['http://127.0.0.1:35810', '/standards/', false],
     ['null', '/Lamps.html', false],
   ]) {
-    const expected = production ? 'lamps-prototype-v1' : 'lamps-local-wide-board-v2';
+    const expected = production ? 'lamps-prototype-v1' : 'lamps-local-wide-board-v3';
     assert.equal(vm.runInNewContext(declaration,{location:{origin,pathname}}),expected);
   }
   assert.equal(JSON.parse(fs.readFileSync(new URL('../package.json',import.meta.url))).version,'0.1.157');

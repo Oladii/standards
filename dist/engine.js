@@ -40,6 +40,7 @@ export function validateConfig(input) {
   const number = (n, min, max, label) => { if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${label}: нужно целое число от ${min} до ${max}`); };
   number(config.size, config.geometry === 'hex' ? 3 : 6, config.geometry === 'hex' ? 6 : 12, 'Размер поля');
   if (config.hexSideExtension !== undefined) number(config.hexSideExtension, 0, config.geometry === 'hex' ? 5 : 0, 'Размер поля');
+  if (config.nonStackingSupportAuras !== undefined && typeof config.nonStackingSupportAuras !== 'boolean') throw new Error('Неполные настройки');
   if (config.archerEdgeDamageBonus !== undefined) number(config.archerEdgeDamageBonus, 0, 20, 'Усиление лукаря за край');
   config.auraDefenseCap ??= -1;
   number(config.auraDefenseCap, -1, 20, 'Предел бонуса стойкости от аур');
@@ -157,6 +158,7 @@ export function auraReaches(source, target, state, config, occupied) {
 export function effective(piece, state, config, occupied) {
   const stats = config.stats[piece.type];
   const sources = [];
+  const appliedSupport = config.nonStackingSupportAuras ? new Set() : null;
   const veteran = shieldCanRetreat(piece, config), promotion = promotionStats(config);
   let damageBonus = veteran ? promotion.damageBonus : archerHasEdgeBonus(piece, config) ? config.archerEdgeDamageBonus : 0, rangeBonus = veteran ? promotion.rangeBonus : 0, defenseBonus = veteran ? promotion.defenseBonus : 0;
   let veteranSupport = false, moveBonus = 0;
@@ -165,6 +167,10 @@ export function effective(piece, state, config, occupied) {
     if (source.id === piece.id || source.team !== piece.team || !veteranSource && !['shield', 'archer', 'attackLamp', 'defenseLamp', 'scoutLamp', 'horn'].includes(source.type)) continue;
     const aura = veteranSource ? alliedPromotionStats(config) : config.stats[source.type];
     if (!auraReaches(source, piece, state, config, occupied)) continue;
+    if (appliedSupport && ['scoutLamp', 'defenseLamp', 'horn'].includes(source.type)) {
+      if (appliedSupport.has(source.type)) continue;
+      appliedSupport.add(source.type);
+    }
     if (veteranSource) veteranSupport = true;
     sources.push(source.id);
     if (source.type === 'attackLamp' && (config.drumMoveAllies === true || piece.type === 'shield')) moveBonus += config.drumShieldMoveBonus ?? 0;
@@ -353,10 +359,11 @@ function createDeployment(config, board) {
       && Object.entries(WIDE_PLAYTEST_CONFIG.army).every(([field, value]) => army[field] === value)) {
     // Keep the existing forward ranks and place the additional combat units on the flanks.
     for (let q = -3; q <= 5; q++) addPair('shield', q === 1 ? null : q < 1 ? 1 : 2, { q, r: -2 });
-    for (const q of [-3, -2, -1, 0, 3, 4, 5, 6]) addPair('archer', q <= 0 ? 1 : 2, { q, r: -3 });
-    for (const q of [1, 2]) addPair('scoutLamp', null, { q, r: -3 });
-    const support = ['horn', 'attackLamp', 'defenseLamp', 'attackLamp', 'horn'];
-    for (const [q, type] of support.entries()) addPair(type, null, { q, r: -4 });
+    for (const q of [-3, -2, 0, 1, 2, 3, 5, 6]) addPair('archer', q <= 1 ? 1 : 2, { q, r: -3 });
+    for (const q of [-1, 4]) addPair('scoutLamp', null, { q, r: -3 });
+    for (const [q, type] of [[-1, 'horn'], [0, 'attackLamp'], [2, 'defenseLamp'], [4, 'attackLamp'], [5, 'horn']]) {
+      addPair(type, null, { q, r: -4 });
+    }
     return pieces;
   }
   const total = army.groups * (army.shields + army.archers) + army.attackLamps + army.defenseLamps + army.scoutLamps + centralShields + rearArchers + rearShields + (army.horns ?? 0);

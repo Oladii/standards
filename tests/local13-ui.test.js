@@ -80,9 +80,9 @@ test('settings round trip all six types and preserve archived configurations wit
 });
 
 test('interactive training opens directly and production retains its original saved game namespace', () => {
-  assert.match(app, /const STORAGE = archiveIsSite \? 'lamps-prototype-v1' : 'lamps-local-wide-board-v2'/);
+  assert.match(app, /const STORAGE = archiveIsSite \? 'lamps-prototype-v1' : 'lamps-local-wide-board-v3'/);
   const storageDeclaration=app.match(/^const STORAGE = .*;$/m)[0];
-  for(const [site,expected]of [[true,'lamps-prototype-v1'],[false,'lamps-local-wide-board-v2']]){const context=vm.createContext({ hint: null,archiveIsSite:site});assert.equal(vm.runInContext(storageDeclaration+'\nSTORAGE',context),expected);}
+  for(const [site,expected]of [[true,'lamps-prototype-v1'],[false,'lamps-local-wide-board-v3']]){const context=vm.createContext({ hint: null,archiveIsSite:site});assert.equal(vm.runInContext(storageDeclaration+'\nSTORAGE',context),expected);}
   assert.doesNotMatch(app, /localStorage\.(?:removeItem|clear)\(/);
   assert.doesNotMatch(app, /next\.stats\.attackLamp\.damage = 2/);
   assert.match(app, /createGuideController\(\{/);

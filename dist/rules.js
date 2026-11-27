@@ -112,7 +112,8 @@ export const DEFAULT_CONFIG = {
 
 export const WIDE_PLAYTEST_CONFIG = {
   ...DEFAULT_CONFIG,
-  hexSideExtension: 5,
+  hexSideExtension: 3,
+  nonStackingSupportAuras: true,
   army: { ...DEFAULT_CONFIG.army, shields: 4, archers: 4, attackLamps: 2, scoutLamps: 2, horns: 2 }
 };
 
