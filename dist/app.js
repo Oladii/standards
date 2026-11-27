@@ -186,7 +186,7 @@ function hintTrace() {
 let boardFocus = null, restoringBoardFocus = false;
 let selected = null, editor = false, tool = 'shield', editorTeam = 0, hover = null, inspection = null, toastTimer;
 let report = analyze(state, config), available = [], ready = false;
-const STORAGE = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-wide-board-v1';
+const STORAGE = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-wide-board-v2';
 const PRESET_REVISION = 1;
 const START_PREFS_REVISION = 2;
 let presetUpdated = false, balanceUpdated = false, commanderUpdated = false;

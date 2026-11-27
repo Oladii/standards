@@ -28,16 +28,25 @@ test('both armies retain the combat ranks and gain a mirrored rear support line'
     const side = state.pieces.filter(piece => piece.team === team);
     const oldSide = standard.pieces.filter(piece => piece.team === team);
     const towardCenter = team === 0 ? 1 : -1;
-    for (const [type, count] of [['shield', 7], ['archer', 6], ['scoutLamp', 2], ['attackLamp', 2], ['horn', 2], ['defenseLamp', 1]]) {
+    for (const [type, count] of [['shield', 9], ['archer', 8], ['scoutLamp', 2], ['attackLamp', 2], ['horn', 2], ['defenseLamp', 1]]) {
       assert.equal(side.filter(piece => piece.type === type).length, count);
     }
-    for (const old of oldSide.filter(piece => ['shield', 'archer'].includes(piece.type))) {
-      assert.ok(side.some(piece => piece.type === old.type && piece.q === old.q && piece.r === old.r));
+    for (const type of ['shield', 'archer']) {
+      const oldRank = oldSide.filter(piece => piece.type === type).sort((a, b) => a.q - b.q);
+      const rank = side.filter(piece => piece.type === type).sort((a, b) => a.q - b.q);
+      const min = oldRank[0].q, max = oldRank.at(-1).q;
+      assert.ok(rank.every(piece => piece.r === oldRank[0].r));
+      assert.deepEqual(rank.map(piece => piece.q), [min - 2, min - 1, ...oldRank.map(piece => piece.q), max + 1, max + 2]);
     }
+    const oldCenter = oldSide.filter(piece => ['scoutLamp', 'defenseLamp'].includes(piece.type));
+    for (const { q, r } of oldCenter) assert.ok(side.some(piece => piece.type === 'scoutLamp' && piece.q === q && piece.r === r));
     assert.equal(Math.max(...side.map(piece => piece.r * towardCenter)), -2);
-    assert.deepEqual(side.filter(piece => piece.r === -4 * towardCenter).sort((a, b) => a.q - b.q).map(piece => piece.type),
-      ['horn', 'attackLamp', 'scoutLamp', 'scoutLamp', 'attackLamp', 'horn']);
-    assert.equal(side.find(piece => piece.type === 'defenseLamp').r, -5 * towardCenter);
+    const flag = side.find(piece => piece.type === 'defenseLamp');
+    assert.equal(flag.r, oldCenter.find(piece => piece.type === 'defenseLamp').r - towardCenter);
+    assert.equal(flag.q + flag.r / 2, 0);
+    const support = side.filter(piece => piece.r === flag.r).sort((a, b) => a.q - b.q);
+    assert.deepEqual(support.map(piece => [piece.q - flag.q, piece.type]),
+      [[-2, 'horn'], [-1, 'attackLamp'], [0, 'defenseLamp'], [1, 'attackLamp'], [2, 'horn']]);
     assert.equal(prepareStartPosition(state, config, team).turn, team);
   }
 });

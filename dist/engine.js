@@ -349,14 +349,14 @@ function createDeployment(config, board) {
     pieces.push({ id: `p${id}`, type, team: 0, ...cell, group }, { id: `p${id + 1}`, type, team: 1, ...mirror(cell, config), group });
   };
   if (config.geometry === 'hex' && config.hexSideExtension === WIDE_PLAYTEST_CONFIG.hexSideExtension
-      && config.size >= 5 + (config.deploymentOffset ?? 0) && config.centerArchers
+      && config.size >= 4 + (config.deploymentOffset ?? 0) && config.centerArchers
       && Object.entries(WIDE_PLAYTEST_CONFIG.army).every(([field, value]) => army[field] === value)) {
     // Keep the existing forward ranks and place the additional combat units on the flanks.
-    for (let q = -2; q <= 4; q++) addPair('shield', q === 1 ? null : q < 1 ? 1 : 2, { q, r: -2 });
-    for (const q of [-2, -1, 0, 3, 4, 5]) addPair('archer', q <= 0 ? 1 : 2, { q, r: -3 });
-    const support = ['horn', 'attackLamp', 'scoutLamp', 'scoutLamp', 'attackLamp', 'horn'];
-    for (const [index, type] of support.entries()) addPair(type, null, { q: index - 1, r: -4 });
-    addPair('defenseLamp', null, { q: 2, r: -5 });
+    for (let q = -3; q <= 5; q++) addPair('shield', q === 1 ? null : q < 1 ? 1 : 2, { q, r: -2 });
+    for (const q of [-3, -2, -1, 0, 3, 4, 5, 6]) addPair('archer', q <= 0 ? 1 : 2, { q, r: -3 });
+    for (const q of [1, 2]) addPair('scoutLamp', null, { q, r: -3 });
+    const support = ['horn', 'attackLamp', 'defenseLamp', 'attackLamp', 'horn'];
+    for (const [q, type] of support.entries()) addPair(type, null, { q, r: -4 });
     return pieces;
   }
   const total = army.groups * (army.shields + army.archers) + army.attackLamps + army.defenseLamps + army.scoutLamps + centralShields + rearArchers + rearShields + (army.horns ?? 0);
