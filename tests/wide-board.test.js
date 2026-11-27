@@ -28,7 +28,7 @@ test('both armies retain the combat ranks and gain a mirrored rear support line'
     const side = state.pieces.filter(piece => piece.team === team);
     const oldSide = standard.pieces.filter(piece => piece.team === team);
     const towardCenter = team === 0 ? 1 : -1;
-    for (const [type, count] of [['shield', 9], ['archer', 8], ['scoutLamp', 2], ['attackLamp', 2], ['horn', 2], ['defenseLamp', 1]]) {
+    for (const [type, count] of [['shield', 9], ['archer', 8], ['scoutLamp', 2], ['attackLamp', 1], ['horn', 1], ['defenseLamp', 1]]) {
       assert.equal(side.filter(piece => piece.type === type).length, count);
     }
     const byQ = (a, b) => a.q - b.q;
@@ -51,9 +51,9 @@ test('both armies retain the combat ranks and gain a mirrored rear support line'
     const flag = side.find(piece => piece.type === 'defenseLamp');
     assert.equal(flag.r, oldSide.find(piece => piece.type === 'defenseLamp').r - towardCenter);
     assert.equal(flag.q + flag.r / 2, 0);
-    const support = side.filter(piece => piece.r === flag.r).sort((a, b) => a.q - b.q);
-    assert.deepEqual(support.map(piece => [piece.q - flag.q, piece.type]),
-      [[-3, 'horn'], [-2, 'attackLamp'], [0, 'defenseLamp'], [2, 'attackLamp'], [3, 'horn']]);
+    const support = side.filter(piece => piece.r === flag.r).sort((a, b) => (a.q - b.q) * towardCenter);
+    assert.deepEqual(support.map(piece => [piece.q * towardCenter - flag.q * towardCenter, piece.type]),
+      [[-1, 'attackLamp'], [0, 'defenseLamp'], [1, 'horn']]);
     assert.equal(prepareStartPosition(state, config, team).turn, team);
   }
 });
@@ -71,7 +71,7 @@ test('the outer flank is reachable and has a real movement boundary', () => {
   assert.throws(() => move(state, config, archer.id, outside));
 });
 
-test('overlapping commanders, flags and horns each contribute once to combat and the inspector', () => {
+test('overlapping support auras each contribute once to combat, movement and the inspector', () => {
   const archer = { id: 'archer', type: 'archer', team: 0, q: 0, r: 0 };
   const allies = [
     ['scoutLamp', 4, -1], ['scoutLamp', 1, 1], ['scoutLamp', 2, -1],
@@ -82,8 +82,12 @@ test('overlapping commanders, flags and horns each contribute once to combat and
   const state = { pieces: [archer, ...allies, enemy], turn: 0, ply: 0, winner: null };
   const report = analyze(state, config);
   const { range, damage, fortitude, move: movement } = report.get(archer.id);
-  assert.deepEqual({ range, damage, fortitude, movement }, { range: 5, damage: 3, fortitude: 6, movement: 4 });
+  assert.deepEqual({ range, damage, fortitude, movement }, { range: 5, damage: 3, fortitude: 6, movement: 3 });
   assert.equal(report.get(enemy.id).incoming, 3);
+  const destinations = reachable(archer, state, config);
+  assert.ok(destinations.some(cell => cell.q === 3 && cell.r === 0));
+  assert.ok(!destinations.some(cell => cell.q === 4 && cell.r === 0));
   const details = alliedBonusDetails(archer, state, config);
-  assert.deepEqual(details.map(({ source }) => source.id), ['ally1', 'ally3', 'ally5', 'ally7', 'ally8', 'ally9', 'ally10']);
+  assert.deepEqual(details.map(({ source }) => source.id), ['ally1', 'ally3', 'ally5', 'ally7', 'ally8', 'ally9']);
+  assert.equal(details.at(-1).bonuses.move, 1);
 });

@@ -114,7 +114,7 @@ export const WIDE_PLAYTEST_CONFIG = {
   ...DEFAULT_CONFIG,
   hexSideExtension: 3,
   nonStackingSupportAuras: true,
-  army: { ...DEFAULT_CONFIG.army, shields: 4, archers: 4, attackLamps: 2, scoutLamps: 2, horns: 2 }
+  army: { ...DEFAULT_CONFIG.army, shields: 4, archers: 4, scoutLamps: 2 }
 };
 
 // Preserve the previous local preset for historical migrations and regressions.

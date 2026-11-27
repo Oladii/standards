@@ -128,10 +128,10 @@ export async function mobilePage(web, { preview = false } = {}) {
   // An existing bot match can continue on a phone. Keep native same-device saves
   // intact when starting a separate mobile match.
   if (preview) {
-    change("const STORAGE = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-wide-board-v3';", "const STORAGE = 'mobile-game-wide-board-preview-v3';");
+    change("const STORAGE = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-wide-board-v4';", "const STORAGE = 'mobile-game-wide-board-preview-v4';");
     change(`const archiveEndpoint = $('meta[name="game-archive-endpoint"]')?.content || '';`, "const archiveEndpoint = '';");
   } else {
-    change("const STORAGE = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-wide-board-v3';", "const desktopStorage = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-wide-board-v3';\nconst STORAGE = desktopStorage + '-mobile';");
+    change("const STORAGE = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-wide-board-v4';", "const desktopStorage = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-wide-board-v4';\nconst STORAGE = desktopStorage + '-mobile';");
     change('const raw = localStorage.getItem(STORAGE);', `let raw = localStorage.getItem(STORAGE);
   if (raw === null) {
     const previous = localStorage.getItem(desktopStorage);

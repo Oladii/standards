@@ -3,6 +3,7 @@ export const clone = value => JSON.parse(JSON.stringify(value));
 export const key = (q, r) => `${q},${r}`;
 const HEX_DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
 const SQUARE_DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+const SUPPORT_TYPES = ['attackLamp', 'defenseLamp', 'scoutLamp', 'horn'];
 export const directions = config => config.geometry === 'hex' ? HEX_DIRS : SQUARE_DIRS.slice(0, config.experiments.squareDiagonals ? 8 : 4);
 const farRow = (team, config) => config.geometry === 'hex' ? (team === 0 ? config.size : -config.size) : (team === 0 ? config.size - 1 : 0);
 export const shieldCanRetreat = (piece, config) => piece.type === 'shield' && (piece.reachedFarEdge === true || piece.r === farRow(piece.team, config));
@@ -152,7 +153,7 @@ export function auraReaches(source, target, state, config, occupied) {
   if (config.shieldDefenseOnly && source.type === 'shield' && target.type && target.type !== 'shield' && !shieldCanRetreat(source, config)) return false;
   const radius = shieldCanRetreat(source, config) ? alliedPromotionStats(config).aura : config.stats[source.type].aura;
   const separation = distance(source, target, config);
-  const areaAura = ['attackLamp', 'defenseLamp', 'scoutLamp', 'horn'].includes(source.type);
+  const areaAura = SUPPORT_TYPES.includes(source.type);
   return separation > 0 && separation <= radius && (areaAura || isRay(source, target, config)) && !blocked(source, target, state, config, true, occupied);
 }
 export function effective(piece, state, config, occupied) {
@@ -167,7 +168,7 @@ export function effective(piece, state, config, occupied) {
     if (source.id === piece.id || source.team !== piece.team || !veteranSource && !['shield', 'archer', 'attackLamp', 'defenseLamp', 'scoutLamp', 'horn'].includes(source.type)) continue;
     const aura = veteranSource ? alliedPromotionStats(config) : config.stats[source.type];
     if (!auraReaches(source, piece, state, config, occupied)) continue;
-    if (appliedSupport && ['scoutLamp', 'defenseLamp', 'horn'].includes(source.type)) {
+    if (appliedSupport && SUPPORT_TYPES.includes(source.type)) {
       if (appliedSupport.has(source.type)) continue;
       appliedSupport.add(source.type);
     }
@@ -184,7 +185,7 @@ export function effective(piece, state, config, occupied) {
     const personal = veteran ? promotion.defenseBonus : 0;
     defenseBonus = personal + Math.min(config.auraDefenseCap, defenseBonus - personal);
   }
-  const support = ['attackLamp', 'defenseLamp', 'scoutLamp', 'horn'].includes(piece.type);
+  const support = SUPPORT_TYPES.includes(piece.type);
   const armedCommander = piece.type === 'scoutLamp' && stats.damage > 0 && stats.range > 0;
   const canAttack = !support || armedCommander || veteranSupport;
   const damage = canAttack ? stats.damage + damageBonus : 0;
@@ -361,7 +362,7 @@ function createDeployment(config, board) {
     for (let q = -3; q <= 5; q++) addPair('shield', q === 1 ? null : q < 1 ? 1 : 2, { q, r: -2 });
     for (const q of [-3, -2, 0, 1, 2, 3, 5, 6]) addPair('archer', q <= 1 ? 1 : 2, { q, r: -3 });
     for (const q of [-1, 4]) addPair('scoutLamp', null, { q, r: -3 });
-    for (const [q, type] of [[-1, 'horn'], [0, 'attackLamp'], [2, 'defenseLamp'], [4, 'attackLamp'], [5, 'horn']]) {
+    for (const [q, type] of [[1, 'attackLamp'], [2, 'defenseLamp'], [3, 'horn']]) {
       addPair(type, null, { q, r: -4 });
     }
     return pieces;
