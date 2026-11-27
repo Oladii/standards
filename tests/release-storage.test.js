@@ -20,7 +20,7 @@ function setup(overrides={}){
   let checkpoints=0;
   const readSnapshot=value=>({...clone(value),config:validateConfig(value.config),state:validateState(value.state,value.config)});
   const context=vm.createContext({ DEFAULT_START_CHOICES, resolveStartChoices, hasNewerGameVersion, CURRENT_RULES_VERSION: '0.1.20', latestRulesVersion: null,DEFAULT_CONFIG,PREVIOUS_LOCAL_CONFIG,BALANCE_REVISION,updateSavedBalance,upgradeSelectedBalancePreset,clone,validateConfig,validateState,createGame,classifyPosition,startPreferences:null,
-    config:clone(DEFAULT_CONFIG),state:createGame(DEFAULT_CONFIG),history:[],log:[],lastTurn:null,previousGame:null,selected:null,
+    START_GAME_CONFIG:DEFAULT_CONFIG,config:clone(DEFAULT_CONFIG),state:createGame(DEFAULT_CONFIG),history:[],log:[],lastTurn:null,previousGame:null,selected:null,
     STORAGE:'lamps-prototype-v1',CURRENT_GAME_VERSION:'0.1.39',PRESET_REVISION:1,START_PREFS_REVISION:2,
     firstMove:'random',playMode:'bot',humanTeam:1,botDifficulty:'easy',readBotDifficulty:value=>value||'easy',gameVersion:'0.1.39',gamePhase:'setup',positionKind:'default',editor:false,
     readSnapshot,readPreviousGame:value=>value?clone(value):null,readLastTurn:value=>clone(value??null),lastTurnFromHistory:()=>null,
@@ -40,7 +40,7 @@ test('production entry points use the existing saves and enable analytics and th
     ['http://127.0.0.1:35810', '/standards/', false],
     ['null', '/Lamps.html', false],
   ]) {
-    const expected = production ? 'lamps-prototype-v1' : 'lamps-local-playtest13-v1';
+    const expected = production ? 'lamps-prototype-v1' : 'lamps-local-wide-board-v1';
     assert.equal(vm.runInNewContext(declaration,{location:{origin,pathname}}),expected);
   }
   assert.equal(JSON.parse(fs.readFileSync(new URL('../package.json',import.meta.url))).version,'0.1.157');

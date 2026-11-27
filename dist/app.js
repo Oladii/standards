@@ -2,7 +2,7 @@ import { BrowserAnalytics } from './browser-analytics.js';
 import { explainHint, createHintVoice } from './hint.js';
 import { boardNavigationTarget } from './board-navigation.js';
 import { renderTokenBody, HORN_ICON_PATH, COMMANDER_ICON_PATH } from './token-presentation.js';
-import { DEFAULT_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance, upgradeSelectedBalancePreset } from './rules.js';
+import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance, upgradeSelectedBalancePreset } from './rules.js';
 import { consumeNewGameRefresh, refreshNewGamePage, hasNewerGameVersion, needsNewGame, latestGameVersion } from './new-game-refresh.js';
 import { clone, key, cells, validateConfig, validateState, createGame, analyze, inspectCell, effective, reachable, movementArea, movementPath, shieldCanRetreat, archerHasEdgeBonus, move, pass, resolve } from './engine.js';
 import { BotRunner, DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, readBotDifficulty } from './bot-client.js';
@@ -65,6 +65,7 @@ const CURRENT_RULES_VERSION = $('#version-number').dataset.rulesVersion;
 $('#version-channel').textContent = location.protocol === 'file:' || ['localhost', '127.0.0.1', '[::1]', '::1'].includes(location.hostname) ? ' · Локально' : '';
 const archiveEndpoint = $('meta[name="game-archive-endpoint"]')?.content || '';
 const archiveIsSite = location.origin === 'https://oladii.github.io' && (location.pathname.startsWith('/standards/') || location.pathname.startsWith('/GameOfThrows/'));
+const START_GAME_CONFIG = archiveIsSite ? DEFAULT_CONFIG : WIDE_PLAYTEST_CONFIG;
 const archiveRecorder = new GameRecorder({
   endpoint: archiveEndpoint, enabled: archiveIsSite && Boolean(archiveEndpoint),
   app: { version: CURRENT_GAME_VERSION, build: $('#version-build').dataset.builtAt, channel: archiveIsSite ? 'site' : 'local' }
@@ -105,7 +106,7 @@ const ICON_PATHS = {
 };
 const icon = (type, piece = null) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${piece ? unitAppearance(piece, config, ICON_PATHS, piece.team, playMode === 'online' && roomView?.selfSeat === 0).icon : ICON_PATHS[type]}</svg>`;
 const unitBadges = renderUnitBadges;
-let config = clone(DEFAULT_CONFIG), state = createGame(config), history = [], log = [];
+let config = clone(START_GAME_CONFIG), state = createGame(config), history = [], log = [];
 let gameVersion = CURRENT_GAME_VERSION, latestVersion = null, latestRulesVersion = null, versionCheckPending = false;
 let firstMove = DEFAULT_START_CHOICES.firstMove;
 let gamePhase = 'setup', positionKind = 'default', previousGame = null;
@@ -185,7 +186,7 @@ function hintTrace() {
 let boardFocus = null, restoringBoardFocus = false;
 let selected = null, editor = false, tool = 'shield', editorTeam = 0, hover = null, inspection = null, toastTimer;
 let report = analyze(state, config), available = [], ready = false;
-const STORAGE = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-playtest13-v1';
+const STORAGE = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-wide-board-v1';
 const PRESET_REVISION = 1;
 const START_PREFS_REVISION = 2;
 let presetUpdated = false, balanceUpdated = false, commanderUpdated = false;
@@ -348,7 +349,7 @@ function startLocalOnArrival() {
   else if (positionKind === 'default') startGame();
 }
 function resetNewGameDefaults() {
-  config = validateConfig(upgradeSelectedBalancePreset(DEFAULT_CONFIG)); state = createGame(config);
+  config = validateConfig(upgradeSelectedBalancePreset(START_GAME_CONFIG)); state = createGame(config);
   gameVersion = CURRENT_GAME_VERSION;
   positionKind = 'default'; history = []; log = []; lastTurn = null; selected = null;
 }
@@ -1169,7 +1170,7 @@ $('#position-kind').addEventListener('change', event => {
   if (playMode === 'online' || gamePhase !== 'setup' || editor) return;
   try {
     const kind = event.target.value;
-    if (kind === 'default') { const defaults = clone(DEFAULT_CONFIG), next = createGame(defaults); resetBotContext(); config = defaults; state = next; history = []; log = []; selected = null; }
+    if (kind === 'default') { const defaults = clone(START_GAME_CONFIG), next = createGame(defaults); resetBotContext(); config = defaults; state = next; history = []; log = []; selected = null; }
     positionKind = kind; render();
   } catch (error) { render(); toast(error.message); }
 });
@@ -1668,6 +1669,7 @@ function fillSettings(c) {
 function updateSizeLabel() { const form = $('#settings-form'), hex = form.elements.geometry.value === 'hex'; $('#size-label').textContent = hex ? 'Радиус поля' : 'Сторона поля'; form.elements.size.min = hex ? 3 : 6; form.elements.size.max = hex ? 6 : 12; }
 function settingsFromForm() {
   const next = clone(config), form = $('#settings-form'); next.geometry = form.elements.geometry.value; next.size = Number(form.elements.size.value); next.auraDefenseCap = Number(form.elements.auraDefenseCap.value); next.victoryCondition = form.elements.victoryCondition.value; next.deploymentOffset = Number(form.elements.deploymentOffset.value); next.drumShieldMoveBonus = Number(form.elements.drumShieldMoveBonus.value);
+  if (next.geometry === 'square') delete next.hexSideExtension;
   for (const [name] of armyFields) next.army[name] = Number(form.elements['army.' + name].value);
   for (const type of TYPES) for (const [field] of statFields) { const input = form.elements[`stats.${type}.${field}`]; if (input) { if (input.value.trim() === '') throw new Error('Заполни все числовые параметры'); next.stats[type][field] = Number(input.value); } }
   for (const [name] of promotionFields) { const input = form.elements['shieldPromotion.' + name]; if (input.value.trim() === '') throw new Error('Заполни параметры усиления щитоносца'); next.shieldPromotion[name] = Number(input.value); }
@@ -1691,7 +1693,7 @@ $('#settings-form').addEventListener('submit', event => {
     $('#settings-dialog').close(); render();
   } catch (error) { $('#settings-error').textContent = formatGameMessage(error.message); }
 });
-$('#reset-defaults').addEventListener('click', () => fillSettings(DEFAULT_CONFIG));
+$('#reset-defaults').addEventListener('click', () => fillSettings(START_GAME_CONFIG));
 function draggablePiece(cellKey) {
   if (docGuideOpen() || $('dialog[open]') || movement || combat || currentDeaths.length || reviewingTurn || reviewLoading || tableRattle?.active) return null;
   if (editor ? tool === 'erase' : !humanCanMove()) return null;

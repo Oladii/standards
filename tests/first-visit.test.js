@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { DEFAULT_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance } from '../dist/rules.js';
+import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance } from '../dist/rules.js';
 import { clone, cells, createGame, validateConfig, validateState, analyze, reachable, shieldCanRetreat, inspectCell } from '../dist/engine.js';
 import { DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, readBotDifficulty } from '../dist/bot-client.js';
 import { classifyPosition, prepareStartPosition } from '../dist/start-position.js';
@@ -22,7 +22,7 @@ function declaration(name) {
   return app.slice(start, app.slice(start, lineEnd).endsWith('}') ? lineEnd : app.indexOf('\n}', lineEnd) + 2);
 }
 const initialDeclarations = [
-  'let config =', 'let gameVersion =', 'let firstMove =', 'let gamePhase =',
+  'const START_GAME_CONFIG =', 'let config =', 'let gameVersion =', 'let firstMove =', 'let gamePhase =',
   'let botDifficulty =', 'let startPreferences =', 'let playMode =', 'let hint =',
   'let selected =', 'let report =', 'const STORAGE =', 'const PRESET_REVISION =',
   'const START_PREFS_REVISION =', 'let presetUpdated =', 'let refreshingNewGame =',
@@ -57,7 +57,7 @@ function boot({ raw = null, roll = 0.1, storageError = false, fresh = false, hre
   const noop = () => {};
   context = vm.createContext({
     tableRattle: null, tableKnocks: null, boardDrag: null, roomMovePreview: null, startRefreshController: null, freshNewGameRequested: fresh, DEFAULT_START_CHOICES, resolveStartChoices, hasNewerGameVersion, CURRENT_RULES_VERSION: '0.1.20', latestRulesVersion: null,
-    DEFAULT_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance, upgradeSelectedBalancePreset: value => value,
+    DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance, upgradeSelectedBalancePreset: value => value,
     clone, createGame, validateConfig, validateState, analyze, reachable, shieldCanRetreat, inspectCell,
     DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, readBotDifficulty, classifyPosition, prepareStartPosition,
     URL, location: { href }, CURRENT_GAME_VERSION: version, archiveIsSite: false, $: node, window: {},
@@ -100,8 +100,8 @@ for (const [roll, turn] of [[0.1, 0], [0.9, 1]]) {
   test(`an absent save starts a default training game once with random side ${turn}`, () => {
     const ui = boot({ roll });
     assert.equal(ui.read('gamePhase'), 'playing');
-    assert.deepEqual(ui.read('config'), DEFAULT_CONFIG);
-    assert.deepEqual(ui.read('state'), prepareStartPosition(createGame(DEFAULT_CONFIG), DEFAULT_CONFIG, turn));
+    assert.deepEqual(ui.read('config'), WIDE_PLAYTEST_CONFIG);
+    assert.deepEqual(ui.read('state'), prepareStartPosition(createGame(WIDE_PLAYTEST_CONFIG), WIDE_PLAYTEST_CONFIG, turn));
     assert.deepEqual(ui.read('({playMode, humanTeam, firstMove, botDifficulty, editor, positionKind})'), {
       playMode: 'bot', humanTeam: 1, firstMove: 'random', botDifficulty: 'training', editor: false, positionKind: 'default'
     });
@@ -205,8 +205,8 @@ test('malformed, empty and unavailable storage start a game with defaults', () =
   for (const options of [{ raw: '{invalid' }, { raw: '' }, { storageError: true }]) {
     const ui = boot(options);
     assert.equal(ui.read('gamePhase'), 'playing');
-    assert.deepEqual(ui.read('config'), DEFAULT_CONFIG);
-    assert.deepEqual(ui.read('state'), prepareStartPosition(createGame(DEFAULT_CONFIG), DEFAULT_CONFIG, 0));
+    assert.deepEqual(ui.read('config'), WIDE_PLAYTEST_CONFIG);
+    assert.deepEqual(ui.read('state'), prepareStartPosition(createGame(WIDE_PLAYTEST_CONFIG), WIDE_PLAYTEST_CONFIG, 0));
     assert.equal(ui.rolls(), 1); assert.equal(ui.starts.length, 1); assert.equal(ui.resumes.length, 0);
     assert.equal(ui.saved().gamePhase, 'playing');
     assert.equal(ui.nodes.get('#start-setup').hidden, true);

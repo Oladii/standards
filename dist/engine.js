@@ -1,4 +1,4 @@
-import { TYPES, DEFAULT_CONFIG, PREVIOUS_SCOUT_CONFIG } from './rules.js';
+import { TYPES, DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, PREVIOUS_SCOUT_CONFIG } from './rules.js';
 export const clone = value => JSON.parse(JSON.stringify(value));
 export const key = (q, r) => `${q},${r}`;
 const HEX_DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
@@ -17,11 +17,14 @@ export function winnerForPieces(pieces, config) {
     : pieces.some(piece => piece.team === team && (config.victoryCondition !== 'combat-units' || isCombatUnit(piece))));
   return !alive[0] && !alive[1] ? 'draw' : !alive[0] ? 1 : !alive[1] ? 0 : null;
 }
+const hexContains = (q, r, size, sideExtension = 0) => Math.abs(r) <= size && Math.max(Math.abs(q), Math.abs(q + r)) <= size + sideExtension;
 export function cells(config) {
   const out = [];
   if (config.geometry === 'hex') {
-    for (let q = -config.size; q <= config.size; q++) for (let r = -config.size; r <= config.size; r++) {
-      if (Math.abs(q + r) <= config.size) out.push({ q, r });
+    const { size, hexSideExtension = 0 } = config;
+    const span = size + hexSideExtension;
+    for (let q = -span; q <= span; q++) for (let r = -size; r <= size; r++) {
+      if (hexContains(q, r, size, hexSideExtension)) out.push({ q, r });
     }
   } else for (let q = 0; q < config.size; q++) for (let r = 0; r < config.size; r++) out.push({ q, r });
   return out;
@@ -36,6 +39,7 @@ export function validateConfig(input) {
   if (!config || !['hex', 'square'].includes(config.geometry)) throw new Error('Неизвестный тип поля');
   const number = (n, min, max, label) => { if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${label}: нужно целое число от ${min} до ${max}`); };
   number(config.size, config.geometry === 'hex' ? 3 : 6, config.geometry === 'hex' ? 6 : 12, 'Размер поля');
+  if (config.hexSideExtension !== undefined) number(config.hexSideExtension, 0, config.geometry === 'hex' ? 5 : 0, 'Размер поля');
   if (config.archerEdgeDamageBonus !== undefined) number(config.archerEdgeDamageBonus, 0, 20, 'Усиление лукаря за край');
   config.auraDefenseCap ??= -1;
   number(config.auraDefenseCap, -1, 20, 'Предел бонуса стойкости от аур');
@@ -251,7 +255,7 @@ function movementSearch(piece, state, config, includePath = false, includeArea =
       const routeUnlocked = piece.type === 'shield' ? unlocked : reached;
       const visit = `${pos}:${routeUnlocked}`;
       const onBoard = Number.isInteger(q) && Number.isInteger(r) && (config.geometry === 'hex'
-        ? Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) <= config.size
+        ? hexContains(q, r, config.size, config.hexSideExtension)
         : q >= 0 && r >= 0 && q < config.size && r < config.size);
       if (!onBoard || seen.has(visit)) continue;
       area?.set(pos, { q, r });
@@ -337,21 +341,34 @@ export function pass(state, config) {
   return outcome;
 }
 function mirror(c, config) { return config.geometry === 'hex' ? { q: -c.q, r: -c.r } : { q: config.size - 1 - c.q, r: config.size - 1 - c.r }; }
-export function createGame(input) {
-  const config = validateConfig(input), board = cells(config), pieces = [];
+function createDeployment(config, board) {
+  const pieces = [];
   const army = config.army, centralShields = army.centralShields ?? 0, rearArchers = army.rearArchers ?? 0, rearShields = army.rearShields ?? 0;
+  const addPair = (type, group, cell) => {
+    const id = pieces.length + 1;
+    pieces.push({ id: `p${id}`, type, team: 0, ...cell, group }, { id: `p${id + 1}`, type, team: 1, ...mirror(cell, config), group });
+  };
+  if (config.geometry === 'hex' && config.hexSideExtension === WIDE_PLAYTEST_CONFIG.hexSideExtension
+      && config.size >= 5 + (config.deploymentOffset ?? 0) && config.centerArchers
+      && Object.entries(WIDE_PLAYTEST_CONFIG.army).every(([field, value]) => army[field] === value)) {
+    // Keep the existing forward ranks and place the additional combat units on the flanks.
+    for (let q = -2; q <= 4; q++) addPair('shield', q === 1 ? null : q < 1 ? 1 : 2, { q, r: -2 });
+    for (const q of [-2, -1, 0, 3, 4, 5]) addPair('archer', q <= 0 ? 1 : 2, { q, r: -3 });
+    const support = ['horn', 'attackLamp', 'scoutLamp', 'scoutLamp', 'attackLamp', 'horn'];
+    for (const [index, type] of support.entries()) addPair(type, null, { q: index - 1, r: -4 });
+    addPair('defenseLamp', null, { q: 2, r: -5 });
+    return pieces;
+  }
   const total = army.groups * (army.shields + army.archers) + army.attackLamps + army.defenseLamps + army.scoutLamps + centralShields + rearArchers + rearShields + (army.horns ?? 0);
   if (!total) throw new Error('Добавь хотя бы одну фигуру в армию');
   const side = board.filter(c => config.geometry === 'hex' ? c.r < 0 : c.r < Math.floor(config.size / 2));
   if (total > side.length) throw new Error(`Армия из ${total} фигур не помещается на своей половине (${side.length} клеток). Увеличь поле или уменьши состав`);
   const occupied = new Set(), rowTarget = config.geometry === 'hex' ? -2 : Math.floor(config.size / 2) - 2;
   const centerX = c => config.geometry === 'hex' ? c.q + c.r / 2 : c.q - (config.size - 1) / 2;
-  let id = 0;
   const chooseCell = target => side.filter(c => !occupied.has(key(c.q, c.r))).sort((a, b) => (Math.abs(a.r - target.r) * 3 + Math.abs(centerX(a) - target.x)) - (Math.abs(b.r - target.r) * 3 + Math.abs(centerX(b) - target.x)) || a.q - b.q)[0];
   const place = (type, group, target) => {
     const cell = chooseCell(target); occupied.add(key(cell.q, cell.r));
-    const reflected = mirror(cell, config);
-    pieces.push({ id: `p${++id}`, type, team: 0, q: cell.q, r: cell.r, group }, { id: `p${++id}`, type, team: 1, ...reflected, group });
+    addPair(type, group, cell);
   };
   // Reserve the rear centre for support before the groups fill that row.
   const banners = [['attackLamp', army.attackLamps], ['defenseLamp', army.defenseLamps]].flatMap(([type, count]) => Array(count).fill(type));
@@ -422,9 +439,13 @@ export function createGame(input) {
       setPair(north.find(p => p.type === type), q, r);
     }
   }
+  return pieces;
+}
+export function createGame(input) {
+  const config = validateConfig(input), board = cells(config), pieces = createDeployment(config, board);
   const offset = config.deploymentOffset ?? 0, boardKeys = new Set(board.map(c => key(c.q, c.r))), deployed = new Set();
   for (const piece of pieces) {
-    if ((army.horns ?? 0) > 0 && Object.is(piece.q, -0)) piece.q = 0;
+    if ((config.army.horns ?? 0) > 0 && Object.is(piece.q, -0)) piece.q = 0;
     piece.r += piece.team === 0 ? -offset : offset;
     const pos = key(piece.q, piece.r);
     if (!boardKeys.has(pos) || deployed.has(pos)) throw new Error('Начальная расстановка с выбранным отступом не помещается на поле. Увеличь поле, уменьши армию или измени отступ');

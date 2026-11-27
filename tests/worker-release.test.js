@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { Worker } from 'node:worker_threads';
-import { DEFAULT_CONFIG } from '../dist/rules.js';
+import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG } from '../dist/rules.js';
 import { createGame, move } from '../dist/engine.js';
 
 const client = fs.readFileSync(new URL('../dist/bot-client.js', import.meta.url), 'utf8')
@@ -53,17 +53,17 @@ const html = fs.readFileSync(new URL('../Lamps.html', import.meta.url), 'utf8');
 const source = JSON.parse(html.match(/<script id="bot-worker-source" type="application\/json">([\s\S]*?)<\/script>/)[1]);
 assert.doesNotMatch(source, /^\s*(import|export)\s/m);
 assert.doesNotMatch(html, /class="attack-ray-label"/);
-for (const turn of [0, 1]) {
+for (const [config, turn] of [[DEFAULT_CONFIG, 0], [DEFAULT_CONFIG, 1], [WIDE_PLAYTEST_CONFIG, 0]]) {
   const thread = new Worker(`const {parentPort}=require('node:worker_threads');const self={postMessage:m=>parentPort.postMessage(m)};${source}\nparentPort.on('message',data=>self.onmessage({data}));`, { eval: true });
   try {
-    const state = createGame(DEFAULT_CONFIG); state.turn = turn;
+    const state = createGame(config); state.turn = turn;
     const result = await new Promise((resolve, reject) => {
       thread.once('message', resolve); thread.once('error', reject);
-      thread.postMessage({ id: turn, state, config: DEFAULT_CONFIG, options: { depth: 2, forgiving: true, seed: 17001 } });
+      thread.postMessage({ id: turn, state, config, options: { depth: 2, forgiving: true, seed: 17001 } });
     });
     assert.equal(result.error, undefined);
-    const next = move(state, DEFAULT_CONFIG, result.result.action.id, result.result.action.to);
+    const next = move(state, config, result.result.action.id, result.result.action.to);
     assert.equal(next.state.turn, 1 - turn);
   } finally { await thread.terminate(); }
 }
-console.log('PASS: Worker lifecycle, failure cleanup, module fallback, two bundled bot turns, no arrow labels.');
+console.log('PASS: Worker lifecycle, failure cleanup, module fallback, bundled bot turns on both boards, no arrow labels.');

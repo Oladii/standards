@@ -110,6 +110,12 @@ export const DEFAULT_CONFIG = {
   "drumMoveAllies": true
 };
 
+export const WIDE_PLAYTEST_CONFIG = {
+  ...DEFAULT_CONFIG,
+  hexSideExtension: 5,
+  army: { ...DEFAULT_CONFIG.army, shields: 3, archers: 3, attackLamps: 2, scoutLamps: 2, horns: 2 }
+};
+
 // Preserve the previous local preset for historical migrations and regressions.
 export const PREVIOUS_LOCAL_CONFIG = {
   "version": 1,
