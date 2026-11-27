@@ -164,10 +164,10 @@ export function effective(piece, state, config, occupied) {
   let damageBonus = veteran ? promotion.damageBonus : archerHasEdgeBonus(piece, config) ? config.archerEdgeDamageBonus : 0, rangeBonus = veteran ? promotion.rangeBonus : 0, defenseBonus = veteran ? promotion.defenseBonus : 0;
   let veteranSupport = false, moveBonus = 0;
   for (const source of state.pieces) {
+    if (source.id === piece.id || source.team !== piece.team || !TYPES.includes(source.type)) continue;
     const veteranSource = shieldCanRetreat(source, config);
-    if (source.id === piece.id || source.team !== piece.team || !veteranSource && !['shield', 'archer', 'attackLamp', 'defenseLamp', 'scoutLamp', 'horn'].includes(source.type)) continue;
     const aura = veteranSource ? alliedPromotionStats(config) : config.stats[source.type];
-    if (!auraReaches(source, piece, state, config, occupied)) continue;
+    if (aura.aura === 0 || !auraReaches(source, piece, state, config, occupied)) continue;
     if (appliedSupport && SUPPORT_TYPES.includes(source.type)) {
       if (appliedSupport.has(source.type)) continue;
       appliedSupport.add(source.type);
@@ -204,10 +204,16 @@ export const isLethalDamage = (incoming, fortitude) => incoming > 0 && incoming 
 export function analyze(state, config) {
   // One occupancy index per calculation; positions remain editable between calls.
   const result = new Map(), occupied = new Map(state.pieces.map(p => [key(p.q, p.r), p]));
-  for (const piece of state.pieces) result.set(piece.id, { ...effective(piece, state, config, occupied), incoming: 0, attackers: [], dead: false });
-  for (const attacker of state.pieces) for (const target of state.pieces) {
+  const teams = [[], []];
+  for (const piece of state.pieces) {
+    teams[piece.team].push(piece);
+    result.set(piece.id, { ...effective(piece, state, config, occupied), incoming: 0, attackers: [], dead: false });
+  }
+  for (const attacker of state.pieces) {
     const power = result.get(attacker.id);
-    if (attacks(attacker, target, state, config, power, occupied)) {
+    if (power.damage <= 0 || power.range <= 0) continue;
+    for (const target of teams[1 - attacker.team]) {
+      if (!attacks(attacker, target, state, config, power, occupied)) continue;
       const record = result.get(target.id);
       record.incoming += power.damage;
       record.attackers.push({ id: attacker.id, damage: power.damage, type: attacker.type });
@@ -324,15 +330,18 @@ export function createSearchMovement(config) {
     return units.get(piece.id);
   };
   return { reachable: cachedReachable,
-    move: (state, id, destination) => moveWithReachable(state, config, id, destination, cachedReachable) };
+    move: (state, id, destination) => moveWithReachable(state, config, id, destination, cachedReachable, true) };
 }
-function moveWithReachable(state, config, id, destination, getReachable) {
+function moveWithReachable(state, config, id, destination, getReachable, immutable = false) {
   if (state.winner !== null || ['combat-units', 'flag-or-combat'].includes(config.victoryCondition) && winnerForPieces(state.pieces, config) !== null) throw new Error('Партия завершена. Можно отменить ход или открыть расстановку');
   const piece = state.pieces.find(p => p.id === id);
   if (!piece || piece.team !== state.turn) throw new Error('Сейчас ход другой команды');
   const route = getReachable(piece, state, config).find(c => c.q === destination.q && c.r === destination.r);
   if (!route) throw new Error('На эту клетку нельзя пойти');
-  const next = clone(state), moving = next.pieces.find(p => p.id === id);
+  // A search child only edits its mover. Share the other immutable pieces
+  // across the tree while keeping ordinary move results independently editable.
+  const next = immutable ? { ...state, pieces: state.pieces.map(p => p === piece ? { ...p } : p) } : clone(state);
+  const moving = next.pieces.find(p => p.id === id);
   moving.q = destination.q; moving.r = destination.r;
   if (route.reachedFarEdge) moving.reachedFarEdge = true;
   if (route.archerReachedFarEdge) moving.archerReachedFarEdge = true;

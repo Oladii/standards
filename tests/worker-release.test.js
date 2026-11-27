@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { Worker } from 'node:worker_threads';
 import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG } from '../dist/rules.js';
-import { createGame, move } from '../dist/engine.js';
+import { createGame, move, reachable } from '../dist/engine.js';
 
 const client = fs.readFileSync(new URL('../dist/bot-client.js', import.meta.url), 'utf8')
   .replaceAll('export ', '').replaceAll('import.meta.url', '"https://example.test/bot-client.js"');
@@ -64,6 +64,17 @@ for (const [config, turn] of [[DEFAULT_CONFIG, 0], [DEFAULT_CONFIG, 1], [WIDE_PL
     assert.equal(result.error, undefined);
     const next = move(state, config, result.result.action.id, result.result.action.to);
     assert.equal(next.state.turn, 1 - turn);
+    if (config === WIDE_PLAYTEST_CONFIG) {
+      const { stats } = result.result;
+      assert.equal(stats.maxDepth, 2);
+      assert.equal(stats.forgiveness.alternativeSearchLimited, true);
+      assert.equal(stats.forgiveness.applied, true);
+      for (const piece of next.state.pieces.filter(piece => piece.team === next.state.turn)) {
+        for (const to of reachable(piece, next.state, config)) {
+          assert.notEqual(move(next.state, config, piece.id, to).state.winner, next.state.turn);
+        }
+      }
+    }
   } finally { await thread.terminate(); }
 }
 console.log('PASS: Worker lifecycle, failure cleanup, module fallback, bundled bot turns on both boards, no arrow labels.');

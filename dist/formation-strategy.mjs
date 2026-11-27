@@ -172,6 +172,7 @@ function veteranPriorityRoutes(state,config){
 // outcomes are invented for the UI: repetition is only a search preference.
 const PIECE_VALUES = PLAN === 'formation' ? {shield:6,archer:3,attackLamp:6,horn:6,defenseLamp:5,scoutLamp:4} : {shield:4,archer:4,attackLamp:7,horn:7,defenseLamp:5,scoutLamp:5};
 const ROOT_BEAM = 8, REPLY_BEAM = 3, WIN_SCORE = 1e7;
+const WIDE_TRAINING_ALTERNATIVE_NODES = 10000;
 
 function botPositionKey(state, config) {
   return `${state.turn}|${state.pieces.map(p => `${p.team}:${p.type}:${p.q},${p.r}:${shieldCanRetreat(p, config) ? 1 : 0}${archerHasEdgeBonus(p, config) ? ':a1' : ''}`).sort().join('|')}`;
@@ -327,6 +328,7 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
   const rootBeam = advisor ? 16 : ROOT_BEAM, replyBeam = advisor ? 4 : REPLY_BEAM;
   const forgiving = options.forgiving === true && !adviceDiversity;
   const training = forgiving && PLAN === 'formation';
+  const wideTraining = training && (config.hexSideExtension ?? 0) > 0;
   const choiceSeed = options.seed ?? 17001;
   // Randomness chooses from the shortlist; it never changes the search or its beam.
   const depth = options.depth ?? 4, seed = adviceDiversity ? 17001 : choiceSeed;
@@ -354,6 +356,7 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
   const searchDepth = depth === 2 && state.pieces.length <= 12 ? 3 : depth;
   stats.planningDepth = searchDepth;
   const movement = createSearchMovement(config);
+  const actionKey = action => `${action.id}:${action.to.q},${action.to.r}`;
   const legalActions = position => position.winner !== null ? [] : position.pieces.filter(p => p.team === position.turn)
     .flatMap(p => movement.reachable(p, position)
       .map(to => ({ id: p.id, to: { q: to.q, r: to.r }, type: p.type, from: { q: p.q, r: p.r } })));
@@ -484,7 +487,6 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
     const original = { ...state, turn: 1 - team };
     const count = side => state.pieces.filter(p => p.team === side).length;
     const figureLead = count(team) - count(1 - team);
-    const actionKey = action => `${action.id}:${action.to.q},${action.to.r}`;
     const prepared = new Map();
     let threatened = false;
     for (const attack of legalActions(original)) {
@@ -558,7 +560,8 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
     children: node => {
       const position = node.outcome.state, maximizing = position.turn === team;
       return legalActions(position).map(action => {
-        const outcome = simulate(position, action), key = botPositionKey(outcome.state, config);
+        const outcome = node.replies?.get(actionKey(action)) ?? simulate(position, action);
+        const key = botPositionKey(outcome.state, config);
         const pathKeys = [...node.pathKeys, key];
         const repeated = (seen.get(key) || 0) + pathKeys.filter(k => k === key).length >= 3;
         return { action, outcome, pathKeys, terminal: outcome.state.winner !== null || repeated,
@@ -674,9 +677,14 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
         return evaluateFor(reply.state, reply.evaluationReport, config, 1 - team, false);
       };
       const teachingChecks = new Map();
-      const assess = candidate => {
+      const assess = (candidate, replies) => {
         if (teachingChecks.has(candidate)) return teachingChecks.get(candidate);
-        const result = oneReplyRestraint(candidate.outcome, team, legalActions, simulate, value, {
+        const simulateReply = !replies ? simulate : (position, action) => {
+          const reply = simulate(position, action);
+          if (position === candidate.outcome.state) replies.set(actionKey(action), reply);
+          return reply;
+        };
+        const result = oneReplyRestraint(candidate.outcome, team, legalActions, simulateReply, value, {
           remaining: opening.remaining,
           earnedCapture: (action, victim) => candidate.action.id !== victim.id && preparedCaptures.matches(action, victim),
           evaluateReply
@@ -704,11 +712,23 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
         const pool = eligible.filter(candidate => candidate !== best && !candidate.terminal
           && !candidate.action.pass && candidate.penalty === 0
           && !candidate.outcome.deaths.some(piece => piece.team === team));
+        // No alternative can lower the loss below zero or improve a full
+        // reply count. In that case, only lower pressure can justify a switch.
+        const pressureRequired = wideTraining && !leaveThreat && before.safe && excess(before) === 0 && replyChoices(before) === 3;
+        // The best ordinary move has already passed the tactical checks. Only
+        // limit the optional search for a gentler alternative with a large army.
+        const alternativeNodeLimit = wideTraining && state.pieces.length > 26 ? stats.nodes + WIDE_TRAINING_ALTERNATIVE_NODES : Infinity;
         let alternative = null, alternativeScore = -Infinity, alternativePressure = Infinity, alternativeLoss = Infinity, alternativeChoices = -1;
         let alternativeKeepsThreat = false;
         for (const candidate of pool) {
+          if (stats.nodes >= alternativeNodeLimit) { info.alternativeSearchLimited = true; break; }
           info.candidates++;
-          const assessment = assess(candidate);
+          let candidatePressure = pressureRequired ? pressure(candidate) : null;
+          if (candidatePressure !== null && candidatePressure >= info.pressureBefore - 4) continue;
+          // Keep only this candidate's replies. The following search can reuse
+          // these outcomes without retaining reports for the whole game tree.
+          const replies = wideTraining ? new Map() : null;
+          const assessment = assess(candidate, replies);
           const choices = replyChoices(assessment);
           const loss = excess(assessment);
           if (!acceptable(assessment) || !assessment.replies || choices < replyChoices(before) || loss > excess(before)) continue;
@@ -716,10 +736,10 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
           if (keepsThreat(before) && !preserves) continue;
           if (stalled && !preserves && (candidate.progress < best.progress || (captured.length && !assessment.immediateLoss))) continue;
           if (closing && captured.length === 1 && !preserves && assessment.immediateLoss === 0) continue;
-          const candidatePressure = pressure(candidate);
+          candidatePressure ??= pressure(candidate);
           if (!preserves && before.safe && loss === excess(before) && choices === replyChoices(before)
             && candidatePressure >= info.pressureBefore - 4) continue;
-          const node = { ...candidate, pathKeys: [botPositionKey(candidate.outcome.state, config)] };
+          const node = { ...candidate, pathKeys: [botPositionKey(candidate.outcome.state, config)], replies };
           // Full-window search: a cutoff bound cannot measure how much worse
           // an alternative is than the ordinary move.
           const bonus = candidate.progress + candidate.immediate * .00001 + tieNoise(seed, state.ply, candidate.action);
