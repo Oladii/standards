@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
-import { DEFAULT_CONFIG, PREVIOUS_LOCAL_CONFIG, BALANCE_REVISION, updateSavedBalance } from '../dist/rules.js';
+import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_LOCAL_CONFIG, BALANCE_REVISION, updateSavedBalance } from '../dist/rules.js';
 import * as E from '../dist/engine.js';
 import * as frozenEngine from '../../outputs/formation-bot-fix-2026-11-12/source/engine.js';
 import { classifyPosition, prepareStartPosition } from '../dist/start-position.js';
@@ -67,8 +67,10 @@ test('teaching and advice policies preserve checked evaluation weights, alpha-be
   const frozen = fs.readFileSync(new URL('outputs/formation-bot-fix-2026-11-12/source/strategies-fixed.mjs',root),'utf8');
   const section = (source, start, end) => source.slice(source.indexOf(start), source.indexOf(end));
   assert.equal(section(current, 'function alphaBeta(', 'function damageBound('), section(frozen, 'function alphaBeta(', 'function damageBound('));
-  // Compare executable evaluation and route code, not the evolving options JSDoc.
-  assert.equal(section(current, 'function damageBound(', '/**\n * Pure browser/worker'), section(frozen, 'function damageBound(', '/**\n * Pure browser/worker'));
+  // Route selection stays frozen. Evaluation is compared numerically below
+  // so allocation optimizations can preserve its exact floating point scores.
+  assert.equal(section(current, 'function coordinationRoutes(', '/**\n * Pure browser/worker'), section(frozen, 'function coordinationRoutes(', '/**\n * Pure browser/worker'));
+  assert.equal(current.match(/const PIECE_VALUES = .*;/)[0], frozen.match(/const PIECE_VALUES = .*;/)[0]);
   assert.equal(current.match(/const ROOT_BEAM = .*;/)[0], frozen.match(/const ROOT_BEAM = .*;/)[0]);
   assert.equal(fs.readFileSync(new URL('../dist/defensive-selection.mjs',import.meta.url),'utf8'), fs.readFileSync(new URL('outputs/formation-bot-fix-2026-11-12/source/defensive-selection.mjs',root),'utf8'));
 });
@@ -77,4 +79,42 @@ test('one-reply safety preserves terminal and no-legal-reply classifications', (
   for(const [winner,status,safe]of [[0,'own-win',true],[1,'opponent-win',false],['draw','draw',true]])assert.deepEqual(oneReplySafety({winner},0,()=>{throw Error('terminal must not simulate');},()=>{}),{safe,status,replies:0});
   assert.deepEqual(oneReplySafety({winner:null},0,()=>[],()=>{}),{safe:true,status:'no-legal-replies',replies:0});
   const replies=[{winner:0},{winner:1}];assert.deepEqual(oneReplySafety({winner:null},0,()=>replies,(_,action)=>({state:action})),{safe:false,status:'opponent-reply-win',replies:2});
+});
+
+
+test('allocation-optimized evaluation exactly matches the frozen scores for every plan and side', () => {
+  const current = fs.readFileSync(new URL('../dist/formation-strategy.mjs', import.meta.url), 'utf8');
+  const frozen = fs.readFileSync(new URL('outputs/formation-bot-fix-2026-11-12/source/strategies-fixed.mjs', root), 'utf8');
+  const evaluator = (source, plan) => {
+    const section = (start, end) => source.slice(source.indexOf(start), source.indexOf(end));
+    return new Function('engine', 'PLAN', `
+      const { distance, isRay, attacks, shieldCanRetreat, isLethalDamage } = engine;
+      const WIN_SCORE = 1e7;
+      ${source.match(/const PIECE_VALUES = .*;/)[0]}
+      ${section('function strategyBonus(', 'function veteranPriorityRoutes(')}
+      ${section('function damageBound(', 'function coordinationRoutes(')}
+      return evaluate;
+    `)(E, plan);
+  };
+  const pairs = ['formation', 'ranged', 'veteran'].map(plan => [evaluator(current, plan), evaluator(frozen, plan)]);
+  let checked = 0;
+  const compare = (state, config) => {
+    const report = E.analyze(state, config);
+    for (const [actual, expected] of pairs) for (const team of [0, 1]) for (const repeated of [false, true]) {
+      assert.equal(actual(state, report, config, team, repeated), expected(state, report, config, team, repeated));
+      checked++;
+    }
+  };
+  const directory = new URL('outputs/formation-bot-fix-2026-11-12/games/', root);
+  for (const name of fs.readdirSync(directory).filter(name => name.includes('-D-'))) {
+    const game = JSON.parse(fs.readFileSync(new URL(name, directory)));
+    let state = game.initial;
+    compare(state, game.config);
+    for (const [i, entry] of game.actions.entries()) {
+      state = apply(E, state, game.config, entry.action).state;
+      if (i % 7 === 0 || state.winner !== null) compare(state, game.config);
+    }
+  }
+  for (const config of [SMALL_PLAYTEST_CONFIG, DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG]) compare(E.createGame(config), config);
+  assert.ok(checked > 1000);
 });

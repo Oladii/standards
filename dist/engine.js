@@ -4,6 +4,7 @@ export const key = (q, r) => `${q},${r}`;
 const HEX_DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
 const SQUARE_DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 const SUPPORT_TYPES = ['attackLamp', 'defenseLamp', 'scoutLamp', 'horn'];
+const SUPPORT_BITS = { attackLamp: 1, defenseLamp: 2, scoutLamp: 4, horn: 8 };
 export const directions = config => config.geometry === 'hex' ? HEX_DIRS : SQUARE_DIRS.slice(0, config.experiments.squareDiagonals ? 8 : 4);
 const farRow = (team, config) => config.geometry === 'hex' ? (team === 0 ? config.size : -config.size) : (team === 0 ? config.size - 1 : 0);
 export const shieldCanRetreat = (piece, config) => piece.type === 'shield' && (piece.reachedFarEdge === true || piece.r === farRow(piece.team, config));
@@ -155,21 +156,22 @@ export function auraReaches(source, target, state, config, occupied) {
   const areaAura = SUPPORT_TYPES.includes(source.type);
   return separation > 0 && separation <= radius && (areaAura || isRay(source, target, config)) && !auraBlocked(source, target, state, config, occupied);
 }
-export function effective(piece, state, config, occupied) {
+export function effective(piece, state, config, occupied, auraSources = state.pieces) {
   const stats = config.stats[piece.type];
   const sources = [];
-  const appliedSupport = config.nonStackingSupportAuras ? new Set() : null;
+  let appliedSupport = 0;
   const veteran = shieldCanRetreat(piece, config), promotion = promotionStats(config);
   let damageBonus = veteran ? promotion.damageBonus : archerHasEdgeBonus(piece, config) ? config.archerEdgeDamageBonus : 0, rangeBonus = veteran ? promotion.rangeBonus : 0, defenseBonus = veteran ? promotion.defenseBonus : 0;
   let veteranSupport = false, moveBonus = 0;
-  for (const source of state.pieces) {
+  for (const source of auraSources) {
     if (source.id === piece.id || source.team !== piece.team || !TYPES.includes(source.type)) continue;
     const veteranSource = shieldCanRetreat(source, config);
     const aura = veteranSource ? alliedPromotionStats(config) : config.stats[source.type];
     if (aura.aura === 0 || !auraReaches(source, piece, state, config, occupied)) continue;
-    if (appliedSupport && SUPPORT_TYPES.includes(source.type)) {
-      if (appliedSupport.has(source.type)) continue;
-      appliedSupport.add(source.type);
+    if (config.nonStackingSupportAuras) {
+      const bit = SUPPORT_BITS[source.type] ?? 0;
+      if (appliedSupport & bit) continue;
+      appliedSupport |= bit;
     }
     if (veteranSource) veteranSupport = true;
     sources.push(source.id);
@@ -212,18 +214,39 @@ export function attacks(attacker, target, state, config, stats = effective(attac
   return true;
 }
 export const isLethalDamage = (incoming, fortitude) => incoming > 0 && incoming >= fortitude;
-export function analyze(state, config, reusePower) {
+export function analyze(state, config, reusePower, reuseAttacks) {
   // One occupancy index per calculation; positions remain editable between calls.
-  const result = new Map(), occupied = new Map(state.pieces.map(p => [key(p.q, p.r), p]));
-  const teams = [[], []];
+  const result = new Map(), occupied = new Map();
+  const teams = [[], []], auraSources = [[], []];
   for (const piece of state.pieces) {
+    occupied.set(key(piece.q, piece.r), piece);
     teams[piece.team].push(piece);
-    const power = reusePower?.(piece) ?? effective(piece, state, config, occupied);
-    result.set(piece.id, { ...power, incoming: 0, attackers: [], dead: false });
+    if (config.stats[piece.type].aura > 0 || shieldCanRetreat(piece, config)) auraSources[piece.team].push(piece);
+  }
+  for (const piece of state.pieces) {
+    const power = reusePower?.(piece) ?? effective(piece, state, config, occupied, auraSources[piece.team]);
+    // Powers may themselves be previous combat records. Copy only the power
+    // fields into a stable record shape instead of spreading and overwriting
+    // the old incoming/attackers/dead fields at every search node.
+    result.set(piece.id, {
+      damage: power.damage, range: power.range, fortitude: power.fortitude,
+      aura: power.aura, move: power.move, damageBonus: power.damageBonus,
+      rangeBonus: power.rangeBonus, defenseBonus: power.defenseBonus,
+      sources: power.sources, incoming: 0, attackers: [], dead: false
+    });
   }
   for (const attacker of state.pieces) {
     const power = result.get(attacker.id);
     if (power.damage <= 0 || power.range <= 0) continue;
+    const hits = reuseAttacks?.(attacker, power);
+    if (hits !== undefined) {
+      for (const hit of hits) {
+        const record = result.get(hit.target);
+        record.incoming += power.damage;
+        record.attackers.push(hit.attacker);
+      }
+      continue;
+    }
     for (const target of teams[1 - attacker.team]) {
       if (!attacks(attacker, target, state, config, power, occupied)) continue;
       const record = result.get(target.id);
@@ -253,19 +276,26 @@ export function resolve(state, config) {
   return resolveOwnedState(clone(state), config, state);
 }
 // The caller owns this copy. A move already cloned its input before placement.
-function resolveOwnedState(next, config, state = next, reusePower) {
-  const report = analyze(state, config, reusePower);
-  const deaths = state.pieces.filter(p => report.get(p.id).dead).map(p => ({ ...p, incoming: report.get(p.id).incoming, fortitude: report.get(p.id).fortitude }));
-  const removed = new Set(deaths.map(p => p.id));
-  next.pieces = next.pieces.filter(p => !removed.has(p.id));
+function resolveOwnedState(next, config, state = next, reusePower, reuseAttacks) {
+  const report = analyze(state, config, reusePower, reuseAttacks);
+  const deaths = [];
+  for (const piece of state.pieces) {
+    const record = report.get(piece.id);
+    if (record.dead) deaths.push({ ...piece, incoming: record.incoming, fortitude: record.fortitude });
+  }
+  if (deaths.length) {
+    const removed = new Set(deaths.map(p => p.id));
+    next.pieces = next.pieces.filter(p => !removed.has(p.id));
+  }
   next.winner = winnerForPieces(next.pieces, config);
   return { state: next, deaths, report };
 }
-function movementSearch(piece, state, config, includePath = false, includeArea = false, stopAtFirst = false) {
-  const occupied = new Map(state.pieces.map(p => [key(p.q, p.r), p]));
+function movementSearch(piece, state, config, includePath = false, includeArea = false, stopAtFirst = false, power) {
+  const occupied = new Map();
+  for (const unit of state.pieces) occupied.set(key(unit.q, unit.r), unit);
   const unlocked = shieldCanRetreat(piece, config) || archerHasEdgeBonus(piece, config);
   // Fix the allowance at the start, even when the destination leaves the aura.
-  const movementAllowance = effective(piece, state, config, occupied).move;
+  const movementAllowance = (power ?? effective(piece, state, config, occupied)).move;
   const seen = new Set([`${key(piece.q, piece.r)}:${unlocked}`]), out = new Map(), queue = [{ q: piece.q, r: piece.r, steps: 0, unlocked }];
   const parents = includePath ? [-1] : null, endpoints = includePath ? new Map() : null;
   const area = includeArea ? new Map([[key(piece.q, piece.r), { q: piece.q, r: piece.r }]]) : null;
@@ -298,14 +328,14 @@ function movementSearch(piece, state, config, includePath = false, includeArea =
   }
   return { out, queue, parents, endpoints, area };
 }
-function winnerForBlockedTurn(state, config) {
-  const canMove = state.pieces.some(piece => piece.team === state.turn && movementSearch(piece, state, config, false, false, true).out.size > 0);
+function winnerForBlockedTurn(state, config, report) {
+  const canMove = state.pieces.some(piece => piece.team === state.turn && movementSearch(piece, state, config, false, false, true, report?.get(piece.id)).out.size > 0);
   return canMove ? null : 1 - state.turn;
 }
-function advanceTurn(state, config) {
+function advanceTurn(state, config, report) {
   state.turn = 1 - state.turn;
   state.ply++;
-  state.winner ??= winnerForBlockedTurn(state, config);
+  state.winner ??= winnerForBlockedTurn(state, config, report);
 }
 export function reachable(piece, state, config) {
   return [...movementSearch(piece, state, config).out.values()];
@@ -334,7 +364,7 @@ export function move(state, config, id, destination) {
 // Reuse each unit's routes when testing its many destinations; never retain this
 // cache across requests or use it for the mutable editor/preview state.
 export function createSearchMovement(config) {
-  const positions = new WeakMap(), powers = new WeakMap();
+  const positions = new WeakMap(), powers = new WeakMap(), combats = new WeakMap(), attacksByPosition = new WeakMap();
   const cachedReachable = (piece, state) => {
     let units = positions.get(state);
     if (!units) { units = new Map(); positions.set(state, units); }
@@ -347,14 +377,29 @@ export function createSearchMovement(config) {
     if (!units.has(piece.id)) units.set(piece.id, effective(piece, state, config));
     return units.get(piece.id);
   };
+  const cachedAttacks = state => {
+    let attacks = attacksByPosition.get(state);
+    if (attacks) return attacks;
+    let report = combats.get(state);
+    if (!report) { report = analyze(state, config); powers.set(state, report); }
+    attacks = new Map(state.pieces.map(piece => [piece.id, { power: report.get(piece.id), hits: [] }]));
+    for (const [target, record] of report) for (const attacker of record.attackers) {
+      attacks.get(attacker.id).hits.push({ target, attacker });
+    }
+    attacksByPosition.set(state, attacks);
+    return attacks;
+  };
   const powerBeforeMove = config.experiments.aurasThroughShields ? cachedPower : undefined;
   return { reachable: cachedReachable, move(state, id, destination) {
-    const outcome = moveWithReachable(state, config, id, destination, cachedReachable, true, powerBeforeMove);
-    if (powerBeforeMove && !outcome.deaths.length) powers.set(outcome.state, outcome.report);
+    const outcome = moveWithReachable(state, config, id, destination, cachedReachable, true, powerBeforeMove, cachedAttacks);
+    if (!outcome.deaths.length) {
+      combats.set(outcome.state, outcome.report);
+      if (powerBeforeMove) powers.set(outcome.state, outcome.report);
+    }
     return outcome;
   } };
 }
-function moveWithReachable(state, config, id, destination, getReachable, immutable = false, powerBeforeMove) {
+function moveWithReachable(state, config, id, destination, getReachable, immutable = false, powerBeforeMove, attacksBeforeMove) {
   if (state.winner !== null || ['combat-units', 'flag-or-combat'].includes(config.victoryCondition) && winnerForPieces(state.pieces, config) !== null) throw new Error('Партия завершена. Можно отменить ход или открыть расстановку');
   const piece = state.pieces.find(p => p.id === id);
   if (!piece || piece.team !== state.turn) throw new Error('Сейчас ход другой команды');
@@ -369,19 +414,31 @@ function moveWithReachable(state, config, id, destination, getReachable, immutab
   if (route.archerReachedFarEdge) moving.archerReachedFarEdge = true;
   // With unblocked auras, a move only changes the mover's own bonuses
   // and those of allies in the mover's previous or new aura.
+  const changesAura = powerBeforeMove && (config.stats[piece.type].aura > 0 || shieldCanRetreat(piece, config) || shieldCanRetreat(moving, config));
   const reusePower = powerBeforeMove && (target => {
-    if (target === moving || target.team === moving.team && (auraReaches(piece, target, state, config) || auraReaches(moving, target, next, config))) return undefined;
+    if (target === moving || changesAura && target.team === moving.team && (auraReaches(piece, target, state, config) || auraReaches(moving, target, next, config))) return undefined;
     return powerBeforeMove(target, state);
   });
-  const outcome = resolveOwnedState(next, config, next, reusePower);
-  advanceTurn(outcome.state, config);
+  const previousAttacks = attacksBeforeMove?.(state);
+  // An unchanged attacker keeps every hit when the mover crosses neither its
+  // old nor its new attack rays. Other pairs still use native blocker checks.
+  const reuseAttacks = previousAttacks && ((attacker, power) => {
+    if (attacker === moving) return undefined;
+    const previous = previousAttacks.get(attacker.id);
+    if (previous.power.damage !== power.damage || previous.power.range !== power.range) return undefined;
+    if (isRay(attacker, piece, config) && distance(attacker, piece, config) <= power.range
+      || isRay(attacker, moving, config) && distance(attacker, moving, config) <= power.range) return undefined;
+    return previous.hits;
+  });
+  const outcome = resolveOwnedState(next, config, next, reusePower, reuseAttacks);
+  advanceTurn(outcome.state, config, outcome.deaths.length ? undefined : outcome.report);
   return { ...outcome, action: { team: piece.team, type: piece.type, from: { q: piece.q, r: piece.r }, to: destination } };
 }
 export function pass(state, config) {
   if (!config.experiments.allowPass) throw new Error('Пропуск хода выключен в настройках эксперимента');
   if (state.winner !== null || winnerForPieces(state.pieces, config) !== null || winnerForBlockedTurn(state, config) !== null) throw new Error('Партия завершена');
   const outcome = resolve(state, config);
-  advanceTurn(outcome.state, config);
+  advanceTurn(outcome.state, config, outcome.deaths.length ? undefined : outcome.report);
   return outcome;
 }
 function mirror(c, config) { return config.geometry === 'hex' ? { q: -c.q, r: -c.r } : { q: config.size - 1 - c.q, r: config.size - 1 - c.r }; }

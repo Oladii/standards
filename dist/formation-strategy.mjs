@@ -114,14 +114,15 @@ function buildRoute(state,config,runner) {
  return {runnerId:runner.id,team:runner.team,costs,next,startCost:costs.get(key(runner))??Infinity,hazards};
 }
 
-function strategyBonus(state,report,config,team) {
- const own=state.pieces.filter(p=>p.team===team),enemies=state.pieces.filter(p=>p.team!==team),shields=own.filter(p=>p.type==='shield'),archers=own.filter(p=>p.type==='archer');
+function strategyBonus(state,report,config,team,teams,shieldTeams,archerTeams) {
+ const own=teams[team],enemies=teams[1-team],shields=shieldTeams[team],archers=archerTeams[team];
  const sign=team===0?1:-1;let value=0;
  if(PLAN==='formation') {
   for(const p of shields){
-   const guards=shields.filter(q=>q.id!==p.id&&distance(p,q,config)<=1),power=report.get(p.id);
-   value+=6*guards.length+6*Math.min(2,power.defenseBonus);
-   if(guards.length||power.sources.some(id=>own.find(q=>q.id===id)?.type==='defenseLamp')){ /* Covered shields retain their guard/defense reward, without a forward reward. */ }
+   let guards=0;for(const q of shields)if(q.id!==p.id&&distance(p,q,config)<=1)guards++;
+   const power=report.get(p.id);
+   value+=6*guards+6*Math.min(2,power.defenseBonus);
+   if(guards||power.sources.some(id=>own.find(q=>q.id===id)?.type==='defenseLamp')){ /* Covered shields retain their guard/defense reward, without a forward reward. */ }
    else if(shields.length>1)value-=22;
   }
   for(const p of archers){
@@ -215,12 +216,14 @@ function alphaBeta(node, remaining, alpha, beta, context) {
 
 // Optimistic attacking bound, intentionally ignoring range, blockers, and
 // formation. It prevents scoring defensive auras that cannot protect anything.
-function damageBound(state, config, team) {
-  const own = state.pieces.filter(p => p.team === team);
-  const flags = own.filter(p => p.type === 'attackLamp').length;
-  const horns = own.filter(p => p.type === 'horn').length;
-  const shields = own.filter(p => p.type === 'shield').length;
-  const archers = own.filter(p => p.type === 'archer').length;
+function damageBound(own, config) {
+  let flags = 0, horns = 0, shields = 0, archers = 0;
+  for (const piece of own) {
+    if (piece.type === 'attackLamp') flags++;
+    else if (piece.type === 'horn') horns++;
+    else if (piece.type === 'shield') shields++;
+    else if (piece.type === 'archer') archers++;
+  }
   return own.reduce((sum, p) => sum + config.stats[p.type].damage
     + flags * config.stats.attackLamp.damageBonus
     - (p.type === 'attackLamp' ? config.stats.attackLamp.damageBonus : 0)
@@ -235,8 +238,13 @@ function evaluate(state, report, config, team, repeated) {
   // The bot seeks a real win: a draw is undesirable for either side. This
   // evaluation never changes the engine's winner or stops the actual game.
   if (state.winner !== null || repeated) return -WIN_SCORE + state.ply;
-  const teams = [0, 1].map(t => state.pieces.filter(p => p.team === t));
-  const bounds = [0, 1].map(t => damageBound(state, config, t));
+  const teams = [[], []], shields = [[], []], archers = [[], []];
+  for (const piece of state.pieces) {
+    teams[piece.team].push(piece);
+    if (piece.type === 'shield') shields[piece.team].push(piece);
+    else if (piece.type === 'archer') archers[piece.team].push(piece);
+  }
+  const bounds = [damageBound(teams[0], config), damageBound(teams[1], config)];
   const scores = [0, 0];
   for (const piece of state.pieces) {
     const info = report.get(piece.id), own = teams[piece.team], enemies = teams[1 - piece.team];
@@ -249,33 +257,40 @@ function evaluate(state, report, config, team, repeated) {
     if (shieldCanRetreat(piece, config)) scores[piece.team] += PLAN === 'veteran' ? 110 : 15;
     scores[1 - piece.team] += Math.min(info.incoming / Math.max(1, info.fortitude), 1) * 4;
     if (info.damage > 0 && info.range > 0 && enemies.length) {
-      const chase = Math.min(...enemies.map(target => distance(piece, target, config)
-        / (target.type === 'shield' || target.type === 'attackLamp' || target.type === 'defenseLamp' || target.type === 'scoutLamp' || target.type === 'horn' ? 1 : 1.4)));
+      let chase = Infinity;
+      for (const target of enemies) chase = Math.min(chase, distance(piece, target, config)
+        / (target.type === 'shield' || target.type === 'attackLamp' || target.type === 'defenseLamp' || target.type === 'scoutLamp' || target.type === 'horn' ? 1 : 1.4));
       const comfort = piece.type === 'archer' ? 2 : 1, finishing = enemies.length <= 2 ? 3 : 1;
       scores[piece.team] -= finishing * Math.max(0, chase - comfort) * (piece.type === 'shield' ? 2 : 1.4);
       if (piece.type === 'archer' && chase < 2) scores[piece.team] -= 2;
     }
     if (piece.type === 'archer' && piece.group != null && isLethalDamage(enemyBound, config.stats.archer.fortitude)) {
-      for (const guard of own.filter(p => p.type === 'shield' && p.group === piece.group)) {
+      for (const guard of shields[piece.team]) {
+        if (guard.group !== piece.group) continue;
         scores[piece.team] += Math.max(0, 4 - distance(piece, guard, config)) * 2;
       }
     }
     if (piece.type === 'defenseLamp' && own.some(p => isLethalDamage(enemyBound, config.stats[p.type].fortitude))) {
-      const guards = own.filter(p => p.type === 'shield');
-      if (guards.length) scores[piece.team] -= Math.min(...guards.map(p => distance(p, piece, config))) * .4;
+      const guards = shields[piece.team];
+      let nearest = Infinity;
+      for (const guard of guards) nearest = Math.min(nearest, distance(guard, piece, config));
+      if (guards.length) scores[piece.team] -= nearest * .4;
     }
   }
-  return scores[team] - scores[1 - team] + coordinationPressure(state, report, team) - coordinationPressure(state, report, 1 - team) + strategyBonus(state, report, config, team) - strategyBonus(state, report, config, 1 - team);
+  return scores[team] - scores[1 - team] + coordinationPressure(teams[1 - team], report) - coordinationPressure(teams[team], report) + strategyBonus(state, report, config, team, teams, shields, archers) - strategyBonus(state, report, config, 1 - team, teams, shields, archers);
 }
 
-function coordinationPressure(state, report, attackingTeam) {
-  const targets = state.pieces.filter(p => p.team !== attackingTeam).map(p => {
-    const info = report.get(p.id), attackers = info.attackers;
-    if (!attackers.length || info.incoming <= 0) return 0;
+function coordinationPressure(targets, report) {
+  let first = 0, second = 0;
+  for (const piece of targets) {
+    const info = report.get(piece.id), attackers = info.attackers;
+    if (!attackers.length || info.incoming <= 0) continue;
     const fraction = Math.min(.98, info.incoming / Math.max(1, info.fortitude));
-    return 90 * fraction * fraction + 12 * Math.max(0, attackers.length - 1);
-  }).sort((a, b) => b - a);
-  return (targets[0] || 0) + .3 * (targets[1] || 0);
+    const value = 90 * fraction * fraction + 12 * Math.max(0, attackers.length - 1);
+    if (value > first) { second = first; first = value; }
+    else if (value > second) second = value;
+  }
+  return first + .3 * second;
 }
 
 
@@ -338,10 +353,28 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
   const depth = options.depth ?? 4, seed = adviceDiversity ? 17001 : choiceSeed;
   if (!Number.isInteger(depth) || depth < 2 || depth > (advisor ? 6 : 4)) throw new Error('Недопустимая глубина поиска.');
   if (!Number.isFinite(choiceSeed)) throw new Error('Неверное начальное значение бота.');
+  // Unmoved pieces are shared by immutable search children. Reuse their
+  // position fragments without changing the public repetition key format.
+  const pieceKeys = new WeakMap(), positionKeys = new WeakMap();
+  const positionKey = position => {
+    let key = positionKeys.get(position);
+    if (key !== undefined) return key;
+    const fragments = position.pieces.map(piece => {
+      let fragment = pieceKeys.get(piece);
+      if (fragment === undefined) {
+        fragment = `${piece.team}:${piece.type}:${piece.q},${piece.r}:${shieldCanRetreat(piece, config) ? 1 : 0}${archerHasEdgeBonus(piece, config) ? ':a1' : ''}`;
+        pieceKeys.set(piece, fragment);
+      }
+      return fragment;
+    });
+    key = `${position.turn}|${fragments.sort().join('|')}`;
+    positionKeys.set(position, key);
+    return key;
+  };
   const seen = new Map(Array.isArray(options.seenPositions) ? options.seenPositions : []);
   const historicalCounts = new Map();
   for (const previous of Array.isArray(options.previousStates) ? options.previousStates : []) {
-    const key = botPositionKey(previous, config);
+    const key = positionKey(previous);
     historicalCounts.set(key, (historicalCounts.get(key) || 0) + 1);
   }
   // Accept either format. Supplying both does not double-count the same history.
@@ -377,7 +410,8 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
     stats.nodes++;
     if (advisor && stats.nodes % 128 === 0 && performance.now() > options.deadline) { const error = new Error('Advisor search deadline'); error.name = 'AdvisorSearchTimeout'; throw error; }
     const outcome = action.pass ? pass(position, config) : movement.move(position, action.id, action.to);
-    return { ...outcome, evaluationReport: outcome.deaths.length ? analyze(outcome.state, config) : outcome.report };
+    outcome.evaluationReport = outcome.deaths.length ? analyze(outcome.state, config) : outcome.report;
+    return outcome;
   };
   const plans = coordinationRoutes(state, config);
   stats.strategicPlans = plans.map(({team,id,distance,next,path}) => ({team,id,distance,next,path}));
@@ -423,7 +457,7 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
     return 36 * approach - 24 * visits;
   };
   const ranked = actions.map(action => {
-    const outcome = simulate(state, action), key = botPositionKey(outcome.state, config), repetitions = seen.get(key) || 0;
+    const outcome = simulate(state, action), key = positionKey(outcome.state), repetitions = seen.get(key) || 0;
     const previous = !action.pass && lastActions.get(action.id);
     const reverse = previous && previous.from.q === action.to.q && previous.from.r === action.to.r;
     const penalty = repetitions * 18 + (reverse ? 8 : 0);
@@ -574,7 +608,7 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
       const position = node.outcome.state, maximizing = position.turn === team;
       return legalActions(position).map(action => {
         const outcome = node.replies?.get(actionKey(action)) ?? simulate(position, action);
-        const key = botPositionKey(outcome.state, config);
+        const key = positionKey(outcome.state);
         const pathKeys = [...node.pathKeys, key];
         const repeated = (seen.get(key) || 0) + pathKeys.filter(k => k === key).length >= 3;
         return { action, outcome, pathKeys, terminal: outcome.state.winner !== null || repeated,
@@ -585,7 +619,7 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
   const adviceScores = new Map();
   let best = null, bestScore = -Infinity;
   for (const candidate of beam) {
-    const node = { ...candidate, pathKeys: [botPositionKey(candidate.outcome.state, config)] };
+    const node = { ...candidate, pathKeys: [positionKey(candidate.outcome.state)] };
     const bonus = adviceDiversity ? 0 : candidate.progress + candidate.immediate * .00001 + tieNoise(seed, state.ply, candidate.action);
     const score = alphaBeta(node, searchDepth - 1, adviceDiversity && !advisor ? -Infinity : bestScore - (advisor ? 8 : 0) + candidate.penalty - bonus, Infinity, context) - candidate.penalty + bonus;
     if (options.showcaseCandidates) showcaseCandidates.push({ action: candidate.action, score });
@@ -610,7 +644,7 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
         stats.rootCandidates = new Set([...beam, ...safe]).size;
         best = null; bestScore = -Infinity;
         for (const candidate of safe) {
-          const node = { ...candidate, pathKeys: [botPositionKey(candidate.outcome.state, config)] };
+          const node = { ...candidate, pathKeys: [positionKey(candidate.outcome.state)] };
           const bonus = adviceDiversity ? 0 : candidate.progress + candidate.immediate * .00001 + tieNoise(seed, state.ply, candidate.action);
           const score = alphaBeta(node, searchDepth - 1, adviceDiversity && !advisor ? -Infinity : bestScore - (advisor ? 8 : 0) + candidate.penalty - bonus, Infinity, context) - candidate.penalty + bonus;
           if (options.showcaseCandidates) showcaseCandidates.push({ action: candidate.action, score });
@@ -752,7 +786,7 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
           candidatePressure ??= pressure(candidate);
           if (!preserves && before.safe && loss === excess(before) && choices === replyChoices(before)
             && candidatePressure >= info.pressureBefore - 4) continue;
-          const node = { ...candidate, pathKeys: [botPositionKey(candidate.outcome.state, config)], replies };
+          const node = { ...candidate, pathKeys: [positionKey(candidate.outcome.state)], replies };
           // Full-window search: a cutoff bound cannot measure how much worse
           // an alternative is than the ordinary move.
           const bonus = candidate.progress + candidate.immediate * .00001 + tieNoise(seed, state.ply, candidate.action);
