@@ -19,6 +19,45 @@ export function winnerForPieces(pieces, config) {
     : pieces.some(piece => piece.team === team && (config.victoryCondition !== 'combat-units' || isCombatUnit(piece))));
   return !alive[0] && !alive[1] ? 'draw' : !alive[0] ? 1 : !alive[1] ? 0 : null;
 }
+// Interchangeable pieces have no identity in a repetition; permanent movement
+// and attack rights do. The side to move is part of the position as well.
+export function drawPositionKey(state, config) {
+  // Validated boards fit coordinates -11..11: fixed-width base36 encodes the
+  // exact state without a hash collision or large repeated save-game strings.
+  return `${state.turn}${state.pieces.map(p => (TYPES.indexOf(p.type) + 6 * p.team
+    + (shieldCanRetreat(p, config) ? 12 : 0) + (archerHasEdgeBonus(p, config) ? 24 : 0)).toString(36)
+    + (p.q + 12).toString(36) + (p.r + 12).toString(36)).sort().join('')}`;
+}
+function drawResult(state, config) {
+  if (!config.drawRules || !state.drawState) return;
+  const { positions, noProgress } = state.drawState;
+  const current = positions.at(-1);
+  if (positions.filter(position => position === current).length >= config.drawRules.repetition) return 'repetition';
+  if (noProgress >= config.drawRules.noProgress) return 'no-progress';
+}
+function advanceDrawTracking(state, previous, config, moving) {
+  if (!config.drawRules) return;
+  const moved = moving && state.pieces.find(piece => piece.id === moving.id);
+  const promoted = moved && (!shieldCanRetreat(moving, config) && shieldCanRetreat(moved, config)
+    || !archerHasEdgeBonus(moving, config) && archerHasEdgeBonus(moved, config));
+  const shieldAdvance = moving?.type === 'shield' && !shieldCanRetreat(moving, config)
+    && (moved?.r - moving.r) * (moving.team === 0 ? 1 : -1) > 0;
+  const progress = state.pieces.length < previous.pieces.length || config.drawRules.progress !== 'casualties' && (promoted || shieldAdvance);
+  const beforeKey = drawPositionKey(previous, config), afterKey = drawPositionKey(state, config);
+  // A changed editor position starts a fresh history. Histories are immutable
+  // and bounded by the no-progress limit, so search children share their strings.
+  const before = previous.drawState?.positions.at(-1) === beforeKey ? previous.drawState : { noProgress: 0, positions: [beforeKey] };
+  state.drawState = progress ? { noProgress: 0, positions: [afterKey] }
+    : { noProgress: before.noProgress + 1, positions: [...before.positions, afterKey] };
+  delete state.drawReason;
+  delete state.mutualDefeat;
+  const reason = drawResult(state, config);
+  if (state.winner === null && reason) {
+    // Keep the historical wire value: "draw" also represents both sides losing.
+    state.winner = 'draw'; state.drawReason = reason;
+    if (config.drawRules.outcome === 'mutual-defeat') state.mutualDefeat = true;
+  }
+}
 const hexContains = (q, r, size, sideExtension = 0) => Math.abs(r) <= size && Math.max(Math.abs(q), Math.abs(q + r)) <= size + sideExtension;
 export function cells(config) {
   const out = [];
@@ -51,6 +90,15 @@ export function validateConfig(input) {
   if (config.centerArchers !== undefined && typeof config.centerArchers !== 'boolean') throw new Error('Неверная расстановка лукарей');
   if (config.shieldDefenseOnly !== undefined && typeof config.shieldDefenseOnly !== 'boolean') throw new Error('Неверное правило защиты щитоносцев');
   if (config.victoryCondition !== undefined && !['all-units', 'combat-units', 'flag-or-combat'].includes(config.victoryCondition)) throw new Error('Неизвестное условие окончания партии');
+  // Missing drawRules identifies historical rulesets; their replays retain
+  // their original result. All three current presets enable the same limits.
+  if (config.drawRules !== undefined) {
+    if (!config.drawRules || typeof config.drawRules !== 'object' || Array.isArray(config.drawRules)) throw new Error('Неверные правила ничьей');
+    number(config.drawRules.repetition, 2, 10, 'Повторения позиции');
+    number(config.drawRules.noProgress, 1, 1000, 'Полуходы без прогресса');
+    if (config.drawRules.progress !== undefined && config.drawRules.progress !== 'casualties') throw new Error('Неизвестное правило сброса счётчика');
+    if (config.drawRules.outcome !== undefined && config.drawRules.outcome !== 'mutual-defeat') throw new Error('Неизвестный исход застоя');
+  }
   if (config.deploymentOffset !== undefined) number(config.deploymentOffset, 0, 1, 'Отступ начальной расстановки');
   if (!config.army || !config.stats || !config.experiments) throw new Error('Неполные настройки');
   // Historical saves have no scout; extend the schema without adding units to a running game.
@@ -108,8 +156,22 @@ export function validateState(input, config) {
     if (archerHasEdgeBonus(p, config)) p.archerReachedFarEdge = true;
   }
   if (![null, 0, 1, 'draw'].includes(state.winner)) throw new Error('Неверный результат партии');
-  if (['combat-units', 'flag-or-combat'].includes(config.victoryCondition)) state.winner = winnerForPieces(state.pieces, config);
+  if (['combat-units', 'flag-or-combat'].includes(config.victoryCondition) || config.drawRules && state.drawReason) state.winner = winnerForPieces(state.pieces, config);
   state.winner ??= winnerForBlockedTurn(state, config);
+  delete state.drawReason;
+  delete state.mutualDefeat;
+  if (config.drawRules && state.drawState !== undefined) {
+    const tracking = state.drawState;
+    if (!tracking || !Number.isInteger(tracking.noProgress) || tracking.noProgress < 0 || tracking.noProgress > Math.min(state.ply, config.drawRules.noProgress)
+      || !Array.isArray(tracking.positions) || tracking.positions.length !== tracking.noProgress + 1
+      || tracking.positions.some(position => typeof position !== 'string' || position.length !== 1 + 3 * state.pieces.length || !/^[01][0-9a-z]*$/.test(position))) throw new Error('Неверная история ничьей');
+    if (tracking.positions.at(-1) !== drawPositionKey(state, config)) delete state.drawState;
+    const reason = drawResult(state, config);
+    if (state.winner === null && reason) {
+      state.winner = 'draw'; state.drawReason = reason;
+      if (config.drawRules.outcome === 'mutual-defeat') state.mutualDefeat = true;
+    }
+  }
   return state;
 }
 function roundCube(q, r) {
@@ -332,10 +394,11 @@ function winnerForBlockedTurn(state, config, report) {
   const canMove = state.pieces.some(piece => piece.team === state.turn && movementSearch(piece, state, config, false, false, true, report?.get(piece.id)).out.size > 0);
   return canMove ? null : 1 - state.turn;
 }
-function advanceTurn(state, config, report) {
+function advanceTurn(state, config, report, previous, moving) {
   state.turn = 1 - state.turn;
   state.ply++;
   state.winner ??= winnerForBlockedTurn(state, config, report);
+  advanceDrawTracking(state, previous, config, moving);
 }
 export function reachable(piece, state, config) {
   return [...movementSearch(piece, state, config).out.values()];
@@ -431,14 +494,14 @@ function moveWithReachable(state, config, id, destination, getReachable, immutab
     return previous.hits;
   });
   const outcome = resolveOwnedState(next, config, next, reusePower, reuseAttacks);
-  advanceTurn(outcome.state, config, outcome.deaths.length ? undefined : outcome.report);
+  advanceTurn(outcome.state, config, outcome.deaths.length ? undefined : outcome.report, state, piece);
   return { ...outcome, action: { team: piece.team, type: piece.type, from: { q: piece.q, r: piece.r }, to: destination } };
 }
 export function pass(state, config) {
   if (!config.experiments.allowPass) throw new Error('Пропуск хода выключен в настройках эксперимента');
   if (state.winner !== null || winnerForPieces(state.pieces, config) !== null || winnerForBlockedTurn(state, config) !== null) throw new Error('Партия завершена');
   const outcome = resolve(state, config);
-  advanceTurn(outcome.state, config, outcome.deaths.length ? undefined : outcome.report);
+  advanceTurn(outcome.state, config, outcome.deaths.length ? undefined : outcome.report, state);
   return outcome;
 }
 function mirror(c, config) { return config.geometry === 'hex' ? { q: -c.q, r: -c.r } : { q: config.size - 1 - c.q, r: config.size - 1 - c.r }; }

@@ -3,13 +3,13 @@ import { analyze, isCombatUnit, cells, effective, attacks, isRay, distance, isLe
 // Advice treats simultaneous defeat as a loss; the opponent safety policy stays frozen.
 export function advisorReplySafety(position, team, legalActions, simulate) {
   if (position.winner === team) return { safe: true, status: 'own-win', replies: 0 };
-  if (position.winner === 'draw') return { safe: false, status: 'draw', replies: 0 };
+  if (position.winner === 'draw') return { safe: Boolean(position.drawReason) && !position.mutualDefeat, status: 'draw', replies: 0 };
   if (position.winner !== null) return { safe: false, status: 'opponent-win', replies: 0 };
   const actions = legalActions(position);
   let replies = 0;
   for (const action of actions) {
     const outcome = simulate(position, action); replies++;
-    if (outcome.state.winner === 1 - team || outcome.state.winner === 'draw') return { safe: false, status: 'opponent-reply-win', replies };
+    if (outcome.state.winner === 1 - team || outcome.state.winner === 'draw' && (!outcome.state.drawReason || outcome.state.mutualDefeat)) return { safe: false, status: 'opponent-reply-win', replies };
   }
   return { safe: true, status: actions.length ? 'safe-one-reply' : 'no-legal-replies', replies };
 }
@@ -45,7 +45,7 @@ export function oneReplyRestraint(outcome, team, legalActions, simulate, value, 
       if (Number.isFinite(score)) replyScores.push(score);
     }
     const losses = reply.deaths.filter(piece => piece.team === team);
-    if (reply.state.winner === 1 - team || reply.state.winner === 'draw') {
+    if (reply.state.winner === 1 - team || reply.state.winner === 'draw' && (!reply.state.drawReason || reply.state.mutualDefeat)) {
       result.safe = false;
       if (teaching) result.contestedSafe = false;
     }
@@ -171,7 +171,8 @@ function veteranPriorityRoutes(state,config){
 
 // This search follows the production rules. It ranks all legal moves, keeps a
 // small beam, then looks four half-moves ahead by default. No game rules or
-// outcomes are invented for the UI: repetition is only a search preference.
+// outcomes are invented for the UI. Current rules adjudicate draws in the engine;
+// historical rulesets retain their original search preference against repetition.
 const PIECE_VALUES = PLAN === 'formation' ? {shield:6,archer:3,attackLamp:6,horn:6,defenseLamp:5,scoutLamp:4} : {shield:4,archer:4,attackLamp:7,horn:7,defenseLamp:5,scoutLamp:5};
 const ROOT_BEAM = 8, REPLY_BEAM = 3, WIN_SCORE = 1e7;
 const WIDE_TRAINING_ALTERNATIVE_NODES = 10000;
@@ -235,9 +236,8 @@ function damageBound(own, config) {
 
 function evaluate(state, report, config, team, repeated) {
   if (state.winner === team) return WIN_SCORE - state.ply;
-  // The bot seeks a real win: a draw is undesirable for either side. This
-  // evaluation never changes the engine's winner or stops the actual game.
-  if (state.winner !== null || repeated) return -WIN_SCORE + state.ply;
+  if (state.winner === 'draw' && state.drawReason && !state.mutualDefeat) return 0;
+  if (state.winner !== null || repeated && !config.drawRules) return -WIN_SCORE + state.ply;
   const teams = [[], []], shields = [[], []], archers = [[], []];
   for (const piece of state.pieces) {
     teams[piece.team].push(piece);
@@ -417,7 +417,7 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
   stats.strategicPlans = plans.map(({team,id,distance,next,path}) => ({team,id,distance,next,path}));
   const evaluateFor = (position, report, rules, perspective, repeated) => {
     const score = evaluate(position, report, rules, perspective, repeated);
-    if (Math.abs(score) >= 1e6) return score;
+    if (position.winner !== null || Math.abs(score) >= 1e6) return score;
     let progress = 0;
     for (const plan of plans) {
       const p = position.pieces.find(p => p.id === plan.id);
@@ -461,9 +461,10 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
     const previous = !action.pass && lastActions.get(action.id);
     const reverse = previous && previous.from.q === action.to.q && previous.from.r === action.to.r;
     const penalty = repetitions * 18 + (reverse ? 8 : 0);
-    const immediate = evaluateFor(outcome.state, outcome.evaluationReport, config, team, repetitions >= 2);
+    const repeated = !config.drawRules && repetitions >= 2;
+    const immediate = evaluateFor(outcome.state, outcome.evaluationReport, config, team, repeated);
     const progress = tempo(action);
-    return { action, outcome, penalty, progress, immediate, terminal: outcome.state.winner !== null || repetitions >= 2,
+    return { action, outcome, penalty, progress, immediate, terminal: outcome.state.winner !== null || repeated,
       rank: immediate - penalty + progress + tieNoise(seed, state.ply, action) };
   }).sort((a, b) => b.rank - a.rank);
   // A certificate checks every legal enemy reply and an actual winning
@@ -524,7 +525,7 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
   const checked = new Map();
   const inspect = candidate => {
     if (!checked.has(candidate)) {
-      checked.set(candidate, (advisor ? advisorReplySafety : oneReplySafety)(candidate.outcome.state, team, legalActions, simulate));
+      checked.set(candidate, (advisor || config.drawRules?.outcome === 'mutual-defeat' ? advisorReplySafety : oneReplySafety)(candidate.outcome.state, team, legalActions, simulate));
     }
     return checked.get(candidate);
   };
@@ -578,7 +579,7 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
       const defended = eligible.filter(({ outcome }) => outcome.state.winner === null && keepsPieces(outcome)
         && legalActions(outcome.state).every(action => {
           const reply = simulate(outcome.state, action);
-          return keepsPieces(reply) && reply.state.winner !== 1 - team && reply.state.winner !== 'draw';
+          return keepsPieces(reply) && reply.state.winner !== 1 - team && (reply.state.winner !== 'draw' || reply.state.drawReason && !reply.state.mutualDefeat);
         }));
       if (defended.length) eligible = defended;
     }
@@ -610,7 +611,7 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
         const outcome = node.replies?.get(actionKey(action)) ?? simulate(position, action);
         const key = positionKey(outcome.state);
         const pathKeys = [...node.pathKeys, key];
-        const repeated = (seen.get(key) || 0) + pathKeys.filter(k => k === key).length >= 3;
+        const repeated = !config.drawRules && (seen.get(key) || 0) + pathKeys.filter(k => k === key).length >= 3;
         return { action, outcome, pathKeys, terminal: outcome.state.winner !== null || repeated,
           immediate: evaluateFor(outcome.state, outcome.evaluationReport, config, team, repeated) };
       }).sort((a, b) => maximizing ? b.immediate - a.immediate : a.immediate - b.immediate).slice(0, replyBeam);

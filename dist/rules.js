@@ -103,6 +103,7 @@ export const DEFAULT_CONFIG = {
     "allowPass": false
   },
   "victoryCondition": "flag-or-combat",
+  "drawRules": { "repetition": 4, "noProgress": 100, "progress": "casualties", "outcome": "mutual-defeat" },
   "deploymentOffset": 0,
   "shieldDefenseOnly": false,
   "drumShieldMoveBonus": 1,

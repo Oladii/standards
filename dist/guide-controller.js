@@ -23,7 +23,16 @@ export function createGuideController({ document: doc = globalThis.document, win
     else $('#onboarding-progress').innerHTML = onboardingSteps.map((label, index) => `<button type="button" data-onboarding-step="${index}"${index === onboardingStep ? ' aria-current="step"' : ''} aria-label="Шаг ${index + 1}: ${label}"><span class="step-number">${index + 1}</span>${label}</button>`).join('');
     let content = '';
     if (onboardingStep === 0) content =
-      '<h2 class="guide-basics desktop-only">Основы</h2><ul class="onboarding-principles" id="onboarding-title"><li>Уничтожь вражеское знамя и не потеряй своё</li><li>Показывать своим фишкам кого бить — не надо</li><li>Обе армии автоматически атакуют доступные цели в конце хода</li><li>Урон от нескольких врагов складывается за один ход. Если фигура выжила, этот урон не переносится на следующий ход</li></ul>' +
+      '<h2 class="guide-basics desktop-only">Как играть</h2><ul class="onboarding-principles" id="onboarding-title">' +
+      '<li>Не надо показывать своим фишкам кого бить</li>' +
+      '<li>Фигуры автоматически атакуют цели в своём радиусе поражения в конце хода.</li>' +
+      '<li>Урон от нескольких фигур по одной цели складывается. Если атакованная фигура выжила, этот урон не переносится на следующий ход.</li></ul>' +
+      '<h2 class="guide-basics">Как проиграть</h2><ul class="onboarding-principles guide-loss-rules">' +
+      '<li>Потеря своего знамени приводит к немедленному поражению.</li>' +
+      '<li>Если у игрока погибли все лучники и щитоносцы, он проиграл.</li>' +
+      '<li>Четвёртое появление одинаковой позиции на поле автоматически завершает партию поражением обеих сторон. Это война, а не танцы.</li>' +
+      '<li>100 ходов подряд без гибели фигур — поражение обеих сторон. Кто-то должен брать инициативу в свои руки.</li>' +
+      '<li>Ничьих нет. Ничья — это когда обе стороны проиграли.</li></ul>' +
       renderShowcaseBattle(ensureShowcaseBattle('main'), icons, renderBadges);
     if (onboardingStep === 1) content = renderUnitExamples(onboardingUnitBattles, icons, renderBadges);
     if (onboardingStep === 2) content = `

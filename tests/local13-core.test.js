@@ -12,6 +12,7 @@ const read = name => JSON.parse(fs.readFileSync(new URL(name, root)));
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const frozenConfig = read('outputs/universal-auras-balance-2026-11-12/variants.json').universal;
 const commanderConfig = E.clone(frozenConfig); commanderConfig.archerEdgeDamageBonus = 3;
+commanderConfig.drawRules = { repetition: 4, noProgress: 100, progress: 'casualties', outcome: 'mutual-defeat' };
 commanderConfig.stats.scoutLamp.damage = 3; commanderConfig.stats.scoutLamp.range = 2;
 const frozenInitial = read('outputs/universal-auras-balance-2026-11-12/initials.json').universal;
 const expectedInitial = E.clone(frozenInitial);
@@ -22,7 +23,7 @@ for (const [id,q,r] of [['p1',3,-4],['p3',1,-3],['p5',2,-3],['p11',4,-3],['p13',
 }
 const apply = (engine,state,config,action) => action.pass ? engine.pass(state,config) : engine.move(state,config,action.id,action.to);
 
-test('local13 changes only commander attack3/range2 while retaining the screenshot-approved 26-piece deployment', () => {
+test('local13 retains commander attack3/range2 and the approved deployment with current draw rules', () => {
   assert.deepEqual(DEFAULT_CONFIG, commanderConfig);
   assert.equal(hash(frozenConfig), '567ce00032de96cffd27372a3114042cb7cca38d29a38adcd45a9129fad986f8');
   assert.equal(BALANCE_REVISION,23);
@@ -101,7 +102,7 @@ test('allocation-optimized evaluation exactly matches the frozen scores for ever
   const compare = (state, config) => {
     const report = E.analyze(state, config);
     for (const [actual, expected] of pairs) for (const team of [0, 1]) for (const repeated of [false, true]) {
-      assert.equal(actual(state, report, config, team, repeated), expected(state, report, config, team, repeated));
+      assert.equal(actual(state, report, config, team, repeated), expected(state, report, config, team, config.drawRules ? false : repeated));
       checked++;
     }
   };

@@ -302,3 +302,13 @@ test('claiming the second seat starts from the authoritative reply without a rea
   assert.deepEqual(ui.calls.commands.map(command => command.type), ['seat']);
   assert.equal(typeof ui.session.setReady, 'undefined'); ui.session.stop();
 });
+test('room creation forwards the selected field size without changing join requests', async () => {
+  for (const boardSize of ['small', 'standard', 'large']) {
+    const bodies = [];
+    const { session } = setup({ createRoom: async body => { bodies.push(body); return snapshot(); }, joinRoom: async (_id, body) => { bodies.push(body); return snapshot(); } });
+    await session.create({ boardSize }); session.stop();
+    await session.join('room-one'); session.stop();
+    assert.equal(bodies[0].boardSize, boardSize);
+    assert.equal(Object.hasOwn(bodies[1], 'boardSize'), false);
+  }
+});

@@ -1116,11 +1116,17 @@ body:not(.mobile-game) :is(#start-dialog,#room-seat-dialog) .close-dialog:is(:ho
 body:not(.mobile-game) #start-dialog .start-settings{padding:0;overflow:visible}
 body:not(.mobile-game) #start-dialog .start-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 body:not(.mobile-game) #start-dialog #human-side-field{display:contents}
+body:not(.mobile-game) #start-dialog .board-size-field{grid-column:auto}
+body:not(.mobile-game) #start-dialog .bot-difficulty-field{grid-column:1/-1}
+body:not(.mobile-game) #start-dialog .human-side-control{grid-column:1;grid-row:2}
+body:not(.mobile-game) #start-dialog .first-move-field{grid-column:2;grid-row:2}
+body:not(.mobile-game) #start-dialog:is([data-play-mode="local"],[data-play-mode="online"]) .first-move-field{grid-column:1}
+body:not(.mobile-game) #start-dialog:is([data-play-mode="local"],[data-play-mode="online"]) .human-side-control{grid-column:2}
 .room-seat-fields{display:grid;gap:16px}
 body:not(.mobile-game) :is(#start-dialog,#room-seat-dialog) .field-label{margin:0 0 4px;color:var(--muted);font-size:12px;line-height:16px;font-weight:500}
 body:not(.mobile-game) #room-seat-dialog .game-select{margin-top:0}
 body:not(.mobile-game) :is(#start-dialog,#room-seat-dialog) :is(.game-select [data-slot="select-trigger"],select){
-  width:100%;min-height:48px;padding:0 8px 0 12px;border:2px solid var(--panel-border);border-radius:12px;
+  width:100%;min-height:48px;padding:0 8px 0 12px;gap:8px;border:2px solid var(--panel-border);border-radius:12px;
   color:var(--ink);background-color:var(--surface);font-size:14px;font-weight:400;line-height:20px
 }
 body:not(.mobile-game) :is(#start-dialog,#room-seat-dialog) .game-select [data-slot="select-trigger"] svg{display:none}
@@ -1273,6 +1279,7 @@ body:not(.mobile-game) .selection-panel .allied-bonus-list strong::before{conten
 }
 @media(max-width:520px){
   body:not(.mobile-game) #start-dialog .start-fields{grid-template-columns:minmax(0,1fr)}
+  body:not(.mobile-game) #start-dialog[data-play-mode] .start-fields :is(.human-side-control,.first-move-field,.bot-difficulty-field){grid-column:1/-1;grid-row:auto}
 }
 .table-rattle-active :is(#aura-circles,#selected-attack-reach,#attack-lines,#death-effects){opacity:0}
 .table-rattle-active #board .cell{cursor:default}
