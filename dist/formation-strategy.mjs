@@ -326,7 +326,10 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
   const started = performance.now(), config = validateConfig(inputConfig), state = validateState(inputState, config);
   const advisor = options.advisor === true;
   const adviceDiversity = advisor || options.adviceDiversity === true;
-  const rootBeam = advisor ? 16 : ROOT_BEAM, replyBeam = advisor ? 4 : REPLY_BEAM;
+  // Deep planning needs more than three static continuations to retain
+  // preparatory moves and counterattacks before their material gain appears.
+  const deeper = options.depth >= 4;
+  const rootBeam = advisor ? 16 : deeper ? 16 : ROOT_BEAM, replyBeam = advisor ? 4 : deeper ? 8 : REPLY_BEAM;
   const forgiving = options.forgiving === true && !adviceDiversity;
   const training = forgiving && PLAN === 'formation';
   const wideTraining = training && (config.hexSideExtension ?? 0) > 0;
@@ -345,6 +348,7 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
   for (const [key, count] of historicalCounts) seen.set(key, Math.max(seen.get(key) || 0, count));
   const lastActions = new Map(Array.isArray(options.lastActions) ? options.lastActions : []);
   const stats = { depth, maxDepth: 0, nodes: 0, visits: 0, legalMoves: 0, rootCandidates: 0, score: null, elapsedMs: 0 };
+  if (deeper && !advisor) stats.searchWidth = { root: rootBeam, reply: replyBeam };
   if (forgiving) stats.forgiveness = { applied: false, considered: false, candidates: 0, replies: 0 };
   const showcaseCandidates = [];
   const publicAction = action => action === null ? null : action.pass ? { pass: true } : { id: action.id, to: { q: action.to.q, r: action.to.r } };

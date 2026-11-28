@@ -219,6 +219,8 @@ test('easy performs a shallower legal search; hard retains the former search set
   const easy = chooseBotAction(state, config, { ...BOT_DIFFICULTIES.easy, seed: 39 });
   const hard = chooseBotAction(state, config, { ...BOT_DIFFICULTIES.hard, seed: 39 });
   assert.equal(easy.stats.maxDepth, 2); assert.equal(hard.stats.maxDepth, 4);
+  assert.equal(easy.stats.searchWidth, undefined);
+  assert.deepEqual(hard.stats.searchWidth, { root: 16, reply: 8 });
   assert.ok(easy.stats.nodes < hard.stats.nodes);
   for (const result of [easy, hard]) assert.equal(move(state, config, result.action.id, result.action.to).state.ply, 1);
   assert.deepEqual(hard.action, chooseBotAction(state, config, { depth: 4, seed: 39 }).action);
