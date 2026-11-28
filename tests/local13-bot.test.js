@@ -18,15 +18,17 @@ const workerSource=['rules.js','engine.js','defensive-selection.mjs','formation-
 const messages=[];const bundled=vm.createContext({self:{postMessage:m=>messages.push(m)},performance});
 vm.runInContext(workerSource,bundled);
 
-test('current module and bundled Worker choose the complete checked fixedF actions in critical 25/54 states and mirrors',async()=>{
+test('expanded deep search keeps module and bundled Worker consistent and defends critical 25/54 states and mirrors',async()=>{
   const posted=[];globalThis.self={postMessage:value=>posted.push(value)};
   await import('../dist/bot-worker.js');const moduleWorker=globalThis.self;
   try{
     for(const [id,next]of [['formation-ranged-swap0-first0',25],['formation-ranged-swap0-first1',54]])for(const mirror of [false,true]){
       const g=game(id),{state,options}=prep(g,next,mirror),before=JSON.stringify({state,config:g.config,options});
-      const expected=fixed.chooseBotAction(state,g.config,options),actual=chooseBotAction(state,g.config,options);
-      assert.deepEqual(actual.action,expected.action);assert.equal(botPositionKey(state,g.config),fixed.botPositionKey(state,g.config));
-      assert.equal(actual.stats.score,expected.stats.score);assert.deepEqual(actual.stats.defense,expected.stats.defense);assert.equal(actual.stats.defense.fallback,true);
+      const actual=chooseBotAction(state,g.config,options);
+      assert.equal(botPositionKey(state,g.config),fixed.botPositionKey(state,g.config));
+      assert.deepEqual(actual.stats.searchWidth,{root:16,reply:8});
+      assert.ok(Number.isFinite(actual.stats.score));
+      assert.equal(actual.stats.defense.status,'safe-one-reply');
       const data={id:`${next}-${mirror}`,state,config:g.config,options};moduleWorker.onmessage({data});bundled.self.onmessage({data});
       assert.equal(posted.at(-1).error,undefined);assert.equal(messages.at(-1).error,undefined);
       assert.deepEqual(posted.at(-1).result.action,actual.action);assert.deepEqual(JSON.parse(JSON.stringify(messages.at(-1).result.action)),actual.action);

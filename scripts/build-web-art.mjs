@@ -79,6 +79,18 @@ export async function buildWebArt(root) {
   }
   const tokens = {};
   for (const [name, source] of Object.entries(TOKEN_ART)) {
+    if (typeof source === 'object') {
+      tokens[name] = Object.fromEntries(await Promise.all(Object.entries(source).map(async ([width, url]) => {
+        const input = Buffer.from(url.split(',')[1], 'base64');
+        const meta = await sharp(input).metadata();
+        if (meta.width !== Number(width) || meta.height !== Number(width) || !meta.hasAlpha) {
+          throw new Error(`Invalid emblem dimensions or transparency: ${name} ${width}px`);
+        }
+        const { encoded, format } = await encodeVariant(input, meta, Number(width));
+        return [width, await write(name + '-' + width, format, encoded)];
+      })));
+      continue;
+    }
     const bytes = Buffer.from(source.split(',')[1], 'base64');
     // 160 CSS pixels also covers the enlarged examples in the rules overlay.
     tokens[name] = source.startsWith('data:image/png;') ? await variants(name, bytes, 160) : await write(name, 'svg', bytes);

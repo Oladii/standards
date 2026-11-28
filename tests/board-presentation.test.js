@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { PREVIOUS_FORMATION_CONFIG as DEFAULT_CONFIG } from '../dist/rules.js';
 import { analyze, inspectCell, resolve, isLethalDamage, move, effective, key, movementPath, cells } from '../dist/engine.js';
-import { renderTokenBody, renderTokenNumber } from '../dist/token-presentation.js';
+import { renderTokenBody, renderTokenNumber, tokenArtwork } from '../dist/token-presentation.js';
 import { hexGridPoint, hexGridPolygon, ATTACK_TEAM_COLORS, damageArrowMarkers, durabilityDisplay, renderUnitBadges, attackCellsFor, unitStatParts, alliedBonusDetails, unitAppearance, renderMovingToken, renderDeathEffects, attackMarkerRotation, skullShape, attackReachPresentation } from '../dist/board-presentation.js';
 import { LABELS } from '../dist/rules.js';
 const piece = (id, type, team, q, r) => ({id, type, team, q, r});
@@ -321,16 +321,32 @@ test('all six ivory emblems keep the correct team leather when the board perspec
   const banner = (team, facingTeam) => renderTokenBody({ type: 'defenseLamp', facingTeam }, team)
     .match(/class="token-art token-ivory-emblem"[^>]*href="(data:image\/png;base64,[^"]+)"/)?.[1];
   assert.ok(banner(0, 0) && banner(1, 1));
-  assert.notEqual(banner(0, 0), banner(1, 1));
+  assert.equal(banner(0, 0), banner(1, 1));
   for (const [team, color] of [[0, 'blue'], [1, 'red']]) {
     assert.equal(banner(team, 1 - team), banner(team, team));
     for (const type of ['shield', 'archer', 'attackLamp', 'defenseLamp', 'scoutLamp', 'horn']) {
-      const suffix = type === 'defenseLamp' ? `-${color}` : '';
       for (const facingTeam of [team, 1 - team]) {
         const token = renderTokenBody({ type, facingTeam }, team);
         assert.match(token, new RegExp(`data-artwork="body-${color}-leather"`));
-        assert.ok(token.includes(`data-artwork="type-${type}${suffix}-ivory" href="data:image/png;base64,`));
+        assert.ok(token.includes(`data-artwork="type-${type}-ivory" href="data:image/png;base64,`));
       }
     }
+  }
+});
+
+test('an emblem uses the smallest bitmap covering its display size at the current pixel density', t => {
+  const previousDensity = Object.getOwnPropertyDescriptor(globalThis, 'devicePixelRatio');
+  t.after(() => {
+    if (previousDensity) Object.defineProperty(globalThis, 'devicePixelRatio', previousDensity);
+    else delete globalThis.devicePixelRatio;
+  });
+  const sizes = Object.fromEntries([32, 64, 128, 256, 512].map(size => [size, `./emblem-${size}.png`]));
+  for (const [cssSize, density, expected] of [
+    [16, 2, 32], [16, 3, 64], [32.1, 1, 64], [45, 2, 128],
+    [70, 3, 256], [140, 3, 512], [400, 2, 512],
+  ]) {
+    globalThis.devicePixelRatio = density;
+    const markup = tokenArtwork('type-shield-ivory', 0, 0, cssSize, cssSize, 'token-ivory-emblem', sizes);
+    assert.ok(markup.includes(`href="${sizes[expected]}"`), `${cssSize} CSS px at ${density}x should use ${expected} px`);
   }
 });

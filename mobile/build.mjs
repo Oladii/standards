@@ -100,7 +100,6 @@ export async function mobilePage(web, { preview = false } = {}) {
     <header class="guide-toolbar"><button id="guide-back" class="icon-button" type="button" aria-label="Назад">${matchBack}</button><h1 id="guide-title">Обучение</h1></header>
     `);
   change('aria-label="Цель игры"></div>\n    </section>\n  </section>', 'aria-label="Цель игры"></div>\n  </section>');
-  change('Урон от нескольких врагов складывается за один ход. Если фигура выжила, этот урон не переносится на следующий ход', 'Урон от нескольких врагов складывается за один ход. Если фигура выжила, этот урон не переносится на следующий ход');
   change('    <div class="lesson-scene training-card">\n    <div class="training-layout"><div class="showcase-field">', '    <div class="showcase-field">');
   change('    </div></div></section>`;', '    </section>`;');
   change('<div class="play-mode-field">', '<div class="play-mode-field" hidden>');
@@ -117,7 +116,7 @@ export async function mobilePage(web, { preview = false } = {}) {
   change("trackHint('hint_shown');", "selected ??= result?.action?.id ?? null; trackHint('hint_shown');");
   change('  boardMarkup(restoredIds); paintAuras(); highlightSources();', '  boardMarkup(restoredIds); setMobileInspection(state); paintAuras(); highlightSources();');
   // Reuse the shared result and its loss classification for the compact mobile header.
-  change("return { winner, title: winner === 'draw'", "return { winner, lossKind: winner === 'draw' ? null : loss[1 - winner], title: winner === 'draw'");
+  change('return { winner, title: `Победили', 'return { winner, lossKind: loss[1 - winner], title: `Победили');
   page = between(page, '  const turnStatus = finished || reviewingTurn', '\n}\nfunction renderUpdateNotice()', '  return result;');
   change('  renderGameResult(state);', '  const result = renderGameResult(state);');
   change('  renderOnlineRoom();\n  save();', '  renderOnlineRoom();\n  renderMobileTurn(state, result);\n  syncMobileBoard();\n  save();');
@@ -128,10 +127,10 @@ export async function mobilePage(web, { preview = false } = {}) {
   // An existing bot match can continue on a phone. Keep native same-device saves
   // intact when starting a separate mobile match.
   if (preview) {
-    change("const STORAGE = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-playtest13-v1';", "const STORAGE = 'mobile-game-bot-112-v1';");
+    change("const STORAGE = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-wide-board-v4';", "const STORAGE = 'mobile-game-wide-board-preview-v4';");
     change(`const archiveEndpoint = $('meta[name="game-archive-endpoint"]')?.content || '';`, "const archiveEndpoint = '';");
   } else {
-    change("const STORAGE = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-playtest13-v1';", "const desktopStorage = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-playtest13-v1';\nconst STORAGE = desktopStorage + '-mobile';");
+    change("const STORAGE = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-wide-board-v4';", "const desktopStorage = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-wide-board-v4';\nconst STORAGE = desktopStorage + '-mobile';");
     change('const raw = localStorage.getItem(STORAGE);', `let raw = localStorage.getItem(STORAGE);
   if (raw === null) {
     const previous = localStorage.getItem(desktopStorage);

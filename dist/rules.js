@@ -103,11 +103,25 @@ export const DEFAULT_CONFIG = {
     "allowPass": false
   },
   "victoryCondition": "flag-or-combat",
+  "drawRules": { "repetition": 4, "noProgress": 100, "progress": "casualties", "outcome": "mutual-defeat" },
   "deploymentOffset": 0,
   "shieldDefenseOnly": false,
   "drumShieldMoveBonus": 1,
   "centerArchers": true,
   "drumMoveAllies": true
+};
+
+export const WIDE_PLAYTEST_CONFIG = {
+  ...DEFAULT_CONFIG,
+  hexSideExtension: 3,
+  nonStackingSupportAuras: true,
+  army: { ...DEFAULT_CONFIG.army, shields: 4, archers: 4, scoutLamps: 2 }
+};
+
+export const SMALL_PLAYTEST_CONFIG = {
+  ...DEFAULT_CONFIG,
+  hexSideExtension: -1,
+  army: { ...DEFAULT_CONFIG.army, shields: 1, scoutLamps: 0 }
 };
 
 // Preserve the previous local preset for historical migrations and regressions.

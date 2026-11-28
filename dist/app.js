@@ -2,7 +2,7 @@ import { BrowserAnalytics } from './browser-analytics.js';
 import { explainHint, createHintVoice } from './hint.js';
 import { boardNavigationTarget } from './board-navigation.js';
 import { renderTokenBody, HORN_ICON_PATH, COMMANDER_ICON_PATH } from './token-presentation.js';
-import { DEFAULT_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance, upgradeSelectedBalancePreset } from './rules.js';
+import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance, upgradeSelectedBalancePreset } from './rules.js';
 import { consumeNewGameRefresh, refreshNewGamePage, hasNewerGameVersion, needsNewGame, latestGameVersion } from './new-game-refresh.js';
 import { clone, key, cells, validateConfig, validateState, createGame, analyze, inspectCell, effective, reachable, movementArea, movementPath, shieldCanRetreat, archerHasEdgeBonus, move, pass, resolve } from './engine.js';
 import { BotRunner, DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, readBotDifficulty } from './bot-client.js';
@@ -65,6 +65,7 @@ const CURRENT_RULES_VERSION = $('#version-number').dataset.rulesVersion;
 $('#version-channel').textContent = location.protocol === 'file:' || ['localhost', '127.0.0.1', '[::1]', '::1'].includes(location.hostname) ? ' · Локально' : '';
 const archiveEndpoint = $('meta[name="game-archive-endpoint"]')?.content || '';
 const archiveIsSite = location.origin === 'https://oladii.github.io' && (location.pathname.startsWith('/standards/') || location.pathname.startsWith('/GameOfThrows/'));
+const START_GAME_CONFIG = DEFAULT_CONFIG;
 const archiveRecorder = new GameRecorder({
   endpoint: archiveEndpoint, enabled: archiveIsSite && Boolean(archiveEndpoint),
   app: { version: CURRENT_GAME_VERSION, build: $('#version-build').dataset.builtAt, channel: archiveIsSite ? 'site' : 'local' }
@@ -105,7 +106,7 @@ const ICON_PATHS = {
 };
 const icon = (type, piece = null) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${piece ? unitAppearance(piece, config, ICON_PATHS, piece.team, playMode === 'online' && roomView?.selfSeat === 0).icon : ICON_PATHS[type]}</svg>`;
 const unitBadges = renderUnitBadges;
-let config = clone(DEFAULT_CONFIG), state = createGame(config), history = [], log = [];
+let config = clone(START_GAME_CONFIG), state = createGame(config), history = [], log = [];
 let gameVersion = CURRENT_GAME_VERSION, latestVersion = null, latestRulesVersion = null, versionCheckPending = false;
 let firstMove = DEFAULT_START_CHOICES.firstMove;
 let gamePhase = 'setup', positionKind = 'default', previousGame = null;
@@ -197,7 +198,7 @@ function hintTrace() {
 let boardFocus = null, restoringBoardFocus = false;
 let selected = null, editor = false, tool = 'shield', editorTeam = 0, hover = null, inspection = null, toastTimer;
 let report = analyze(state, config), available = [], ready = false;
-const STORAGE = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-playtest13-v1';
+const STORAGE = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-wide-board-v4';
 const PRESET_REVISION = 1;
 const START_PREFS_REVISION = 2;
 let presetUpdated = false, balanceUpdated = false, commanderUpdated = false;
@@ -243,7 +244,7 @@ function formatGameMessage(message) {
 function toast(message) { $('#toast').textContent = formatGameMessage(message); $('#toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').hidden = true, 4500); }
 function currentSnapshot() { return clone({ config, state, log, positionKind, gameVersion }); }
 function checkpoint(actor = 'other', action = null) { history.push({ ...currentSnapshot(), actor, action }); }
-function currentStartPreferences() { return readStartPreferences({ firstMove, playMode, humanTeam, botDifficulty, explicit: startPreferences?.explicit, defaults: startPreferences?.defaults, positionKind, customSetup: positionKind === 'custom' ? { config, state } : null }); }
+function currentStartPreferences() { return readStartPreferences({ firstMove, playMode, humanTeam, botDifficulty, explicit: startPreferences?.explicit, defaults: startPreferences?.defaults, positionKind, boardSize: positionKind === 'default' ? boardSizeForConfig(config) : startPreferences?.boardSize, customSetup: positionKind === 'custom' ? { config, state } : null }); }
 function save() {
   if (playMode === 'online') return true;
   try {
@@ -286,6 +287,7 @@ function readStartPreferences(value) {
   const preferences = {
     playMode: input.playMode === 'local' ? 'local' : 'bot',
     ...resolveStartChoices(input),
+    boardSize: ['large', 'small'].includes(input.boardSize) ? input.boardSize : 'standard',
     positionKind: 'default', customSetup: null
   };
   if (input.positionKind === 'custom' && input.customSetup) {
@@ -293,10 +295,15 @@ function readStartPreferences(value) {
       const customConfig = validateConfig(input.customSetup.config);
       const customState = validateState(input.customSetup.state, customConfig);
       preferences.positionKind = 'custom';
+      delete customState.drawState; delete customState.drawReason; delete customState.mutualDefeat;
       preferences.customSetup = { config: customConfig, state: { ...customState, ply: 0, winner: null } };
     } catch { /* Invalid custom data must not discard the other preferences. */ }
   }
   return preferences;
+}
+function boardSizeForConfig(config) {
+  const extension = config.hexSideExtension ?? 0;
+  return extension < 0 ? 'small' : extension > 0 ? 'large' : 'standard';
 }
 function rememberStartChoice(key, value) {
   const preferences = currentStartPreferences();
@@ -342,10 +349,11 @@ try {
     }
     // Migrate existing choices, but never mistake an unfinished battle for a
     // reusable custom starting position. Running games keep their own settings.
-    startPreferences = readStartPreferences(saved.startPreferences ?? {
+    const savedPreferences = saved.startPreferences ?? {
       firstMove, playMode, humanTeam, botDifficulty,
       ...(gamePhase === 'setup' ? { positionKind, customSetup: { config, state } } : {})
-    });
+    };
+    startPreferences = readStartPreferences({ boardSize: boardSizeForConfig(config), ...savedPreferences });
     if (gamePhase === 'setup') ({ firstMove, humanTeam, botDifficulty } = startPreferences);
   }
 } catch {
@@ -359,15 +367,16 @@ function startLocalOnArrival() {
   if (previousGame) returnToGame();
   else if (positionKind === 'default') startGame();
 }
-function resetNewGameDefaults() {
-  config = validateConfig(upgradeSelectedBalancePreset(DEFAULT_CONFIG)); state = createGame(config);
+function resetNewGameDefaults(boardSize = startPreferences?.boardSize) {
+  const preset = boardSize === 'large' ? WIDE_PLAYTEST_CONFIG : boardSize === 'small' ? SMALL_PLAYTEST_CONFIG : START_GAME_CONFIG;
+  config = validateConfig(upgradeSelectedBalancePreset(preset)); state = createGame(config);
   gameVersion = CURRENT_GAME_VERSION;
   positionKind = 'default'; history = []; log = []; lastTurn = null; selected = null;
 }
 function applyStartPreferences() {
   const preferences = readStartPreferences(startPreferences ?? { firstMove, playMode, humanTeam, botDifficulty });
   ({ firstMove, playMode, humanTeam, botDifficulty } = preferences);
-  resetNewGameDefaults();
+  resetNewGameDefaults(preferences.boardSize);
   if (preferences.positionKind === 'custom') {
     config = clone(preferences.customSetup.config); state = clone(preferences.customSetup.state); positionKind = 'custom';
   }
@@ -806,7 +815,9 @@ function matchResult(position) {
   });
   let reason = '';
   if (winner === 'draw') {
-    if (loss[0] && loss[0] === loss[1]) {
+    if (position.drawReason === 'repetition') reason = 'Позиция повторилась четыре раза';
+    else if (position.drawReason === 'no-progress') reason = position.mutualDefeat ? `${config.drawRules?.noProgress ?? 100} ходов подряд без гибели фигур` : `${config.drawRules?.noProgress ?? 100} полуходов подряд без прогресса`;
+    else if (loss[0] && loss[0] === loss[1]) {
       reason = { flag: 'Знамёна обеих сторон уничтожены', combat: 'У обеих сторон уничтожены все лучники и щитоносцы', all: 'Все войска разбиты' }[loss[0]];
     } else if (loss[0] && loss[1]) {
       reason = loss.map((kind, team) => kind === 'flag' ? `Знамя ${team === 0 ? 'Синих' : 'Красных'} уничтожено` : `У ${team === 0 ? 'Синих' : 'Красных'} уничтожены все лучники и щитоносцы`).join('. ');
@@ -821,8 +832,13 @@ function matchResult(position) {
     reason = viewerTeam == null ? `${TEAM_NAMES[1 - winner]} сдались` : viewerTeam === winner ? 'Противник сдался' : 'Вы сдались';
   }
   const owner = winner === viewerTeam ? 'Вы' : playMode === 'bot' ? `${BOT_DIFFICULTIES[botDifficulty].label}${botDifficulty === 'hard' ? '' : ' бот'}` : playMode === 'online' && viewerTeam != null ? 'Соперник' : '';
-  // The stored result "draw" means both sides lost; retain the wire format for saved games and rooms.
-  return { winner, title: winner === 'draw' ? 'Поражение обеих сторон' : `Победили ${winner === 0 ? 'Синие' : 'Красные'}${owner ? ` (${owner})` : ''}`, reason };
+  if (winner === 'draw') {
+    if (position.drawReason && !position.mutualDefeat) return { winner, title: 'Ничья', reason };
+    if (position.drawReason === 'repetition') return { winner, title: 'Это не учения', reason: (config.drawRules?.repetition ?? 4) === 4 ? 'Четырёхкратное повторение позиции' : `Повторений позиции: ${config.drawRules.repetition}` };
+    if (position.drawReason === 'no-progress') return { winner, title: 'Никто не хотел нападать', reason: (config.drawRules?.noProgress ?? 100) === 100 ? 'Сто бессмысленных ходов подряд' : `Ходов подряд без гибели фигур: ${config.drawRules.noProgress}` };
+    return { winner, title: 'Некому праздновать победу', reason: 'Все войска разбиты' };
+  }
+  return { winner, title: `Победили ${winner === 0 ? 'Синие' : 'Красные'}${owner ? ` (${owner})` : ''}`, reason };
 }
 // Only a live finish arms the effect. Loading a saved result or replaying combat stays silent.
 const pendingMatchResults = new WeakSet();
@@ -894,7 +910,7 @@ function renderGameResult(position) {
   if (finished && pendingMatchResults.delete(position) && !document.hidden
       && (playMode === 'local' || viewerTeam != null)) {
     const won = result.winner !== 'draw' && (playMode === 'local' || result.winner === viewerTeam);
-    gameAudio.play(won ? 'victory' : 'defeat');
+    if (!position.drawReason || position.mutualDefeat) gameAudio.play(won ? 'victory' : 'defeat');
     if (won) showerVictoryConfetti();
   }
   const turnStatus = finished || reviewingTurn || editor ? '' : connectionStatus() || (viewerTeam === 0 || viewerTeam === 1
@@ -922,19 +938,24 @@ async function checkGameVersion() {
   } finally { versionCheckPending = false; }
 }
 function renderStartSettings() {
-  for (const id of ['first-move', 'play-mode', 'human-side', 'bot-difficulty', 'position-kind']) $('#' + id).disabled = refreshingNewGame;
+  for (const id of ['first-move', 'play-mode', 'human-side', 'bot-difficulty', 'position-kind', 'board-size']) $('#' + id).disabled = refreshingNewGame;
   $('#first-move').value = firstMove;
   const choosingOnline = $('#play-mode').dataset.online === 'true' && playMode !== 'online';
+  $('#start-dialog').dataset.playMode = choosingOnline ? 'online' : playMode;
   $('#start-game').disabled = refreshingNewGame;
   $('#start-game').textContent = choosingOnline ? 'Создать комнату' : 'Начать';
   $('#play-mode').value = choosingOnline ? 'online' : playMode; $('#human-side').value = String(humanTeam);
   $('#bot-difficulty').value = botDifficulty;
   const mobile = document.body.classList.contains('mobile-game'), botOptions = !choosingOnline && playMode === 'bot';
   $('#human-side-field').hidden = mobile && !botOptions;
+  $('.bot-difficulty-field').hidden = mobile && !botOptions;
   $('#human-side').disabled ||= !botOptions;
   $('#bot-difficulty').disabled ||= !botOptions;
   $('#first-move').disabled ||= choosingOnline;
   $('.first-move-field').hidden = mobile && choosingOnline;
+  $('.board-size-field').hidden = false;
+  $('#board-size').value = positionKind === 'default' ? boardSizeForConfig(config) : startPreferences?.boardSize ?? 'standard';
+  $('#board-size').disabled ||= positionKind === 'custom';
   $('.position-field').hidden = $('.custom-game-actions').hidden = !mobile || choosingOnline;
   $('#settings-open').disabled = gamePhase !== 'setup' || positionKind !== 'custom' || editor || refreshingNewGame;
   $('#settings-open').hidden = positionKind !== 'custom';
@@ -1177,17 +1198,21 @@ $('#first-move').addEventListener('change', event => { if (gamePhase !== 'setup'
 $('#play-mode').addEventListener('change', event => { if (playMode === 'online' || gamePhase !== 'setup') return; if ($('#play-mode').dataset) $('#play-mode').dataset.online = String(event.target.value === 'online'); if (event.target.value === 'online') { render(); return; } resetBotContext(false); playMode = event.target.value; selected = null; render(); });
 $('#human-side').addEventListener('change', event => { if (gamePhase !== 'setup') return; resetBotContext(false); humanTeam = Number(event.target.value); rememberStartChoice('humanTeam', humanTeam); selected = null; render(); });
 $('#bot-difficulty').addEventListener('change', event => { if (gamePhase !== 'setup') return; resetBotContext(false); botDifficulty = readBotDifficulty(event.target.value); rememberStartChoice('botDifficulty', botDifficulty); render(); });
+$('#board-size').addEventListener('change', event => {
+  if (gamePhase !== 'setup' || playMode === 'online' || positionKind !== 'default' || editor || refreshingNewGame) return;
+  resetBotContext(); resetNewGameDefaults(event.target.value); render();
+});
 $('#position-kind').addEventListener('change', event => {
   if (playMode === 'online' || gamePhase !== 'setup' || editor) return;
   try {
     const kind = event.target.value;
-    if (kind === 'default') { const defaults = clone(DEFAULT_CONFIG), next = createGame(defaults); resetBotContext(); config = defaults; state = next; history = []; log = []; selected = null; }
+    if (kind === 'default') { resetBotContext(); resetNewGameDefaults(); }
     positionKind = kind; render();
   } catch (error) { render(); toast(error.message); }
 });
 $('#configure-position').addEventListener('click', () => {
   if (playMode === 'online' || gamePhase !== 'setup' || positionKind !== 'custom' || editor || refreshingNewGame) return;
-  resetBotContext(); editor = true; history = []; selected = null; $('#start-dialog').close(); render();
+  resetBotContext(); editor = true; delete state.drawState; delete state.drawReason; delete state.mutualDefeat; history = []; selected = null; $('#start-dialog').close(); render();
 });
 $('#editor-done').addEventListener('click', () => {
   if (!editor) return;
@@ -1283,7 +1308,7 @@ document.querySelector('.team-select').addEventListener('click', event => { cons
 $('#piece-palette').addEventListener('click', event => { const b = event.target.closest('[data-tool]'); if (b) { tool = b.dataset.tool; selected = null; render(); } });
 $('#erase-tool').addEventListener('click', () => { tool = 'erase'; selected = null; render(); });
 $('#clear-board').addEventListener('click', () => { if (!editor) return; resetBotContext(); checkpoint(); state = { pieces: [], turn: 0, ply: 0, winner: null }; log = []; selected = null; render(); });
-$('#resolve-position').addEventListener('click', () => { if (!editor) return; resetBotContext(); checkpoint(); const result = resolve(state, config); state = result.state; state.ply = 0; state.winner = null; log.push({ text: 'Расчёт позиции без перемещения', detail: deathDetail(result.deaths) }); selected = null; render(result.deaths); if (result.deaths.length) gameAudio.play('remove'); toast(deathDetail(result.deaths)); });
+$('#resolve-position').addEventListener('click', () => { if (!editor) return; resetBotContext(); checkpoint(); const result = resolve(state, config); state = result.state; state.ply = 0; state.winner = null; delete state.drawState; delete state.drawReason; delete state.mutualDefeat; log.push({ text: 'Расчёт позиции без перемещения', detail: deathDetail(result.deaths) }); selected = null; render(result.deaths); if (result.deaths.length) gameAudio.play('remove'); toast(deathDetail(result.deaths)); });
 $('#pass-turn').addEventListener('click', () => { if (playMode === 'online' || !humanCanMove()) return; try { const result = pass(state, config), before = currentSnapshot(), action = { pass: true }; checkpoint(playMode === 'bot' ? 'human' : 'other', action); lastTurn = { before, action }; log.push({ text: `${TEAM_NAMES[state.turn]} · пропуск хода`, detail: deathDetail(result.deaths) }); state = result.state; recordGameAction('pass', { action, deaths: result.deaths, actor: 'human' }); selected = null; presentMove(before, action, result.deaths); } catch (e) { toast(e.message); } });
 
 function savedRoomReference() {
@@ -1327,7 +1352,7 @@ function openOnlineRoom(roomId = null) {
   roomLocalGame = clone({ config, state, history, log, playMode, humanTeam, firstMove, botDifficulty, gamePhase, positionKind, previousGame, startPreferences, lastTurn, gameVersion, editor });
   resetBotContext(); clearTimeout(deathEffectTimer); currentDeaths = [];
   playMode = 'online'; gamePhase = 'setup'; editor = false; positionKind = 'default';
-  config = clone(DEFAULT_CONFIG); state = createGame(config); history = []; log = []; selected = null;
+  config = clone(roomId ? DEFAULT_CONFIG : config); state = createGame(config); history = []; log = []; selected = null;
   roomTarget = roomId; roomSnapshot = null; roomView = null; roomError = ''; roomConnecting = false;
   $('#play-mode').dataset.online = 'false';
   document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
@@ -1413,7 +1438,7 @@ async function connectOnlineRoom() {
       onError: error => { if (roomSession === session && playMode === 'online') { roomError = roomErrorText(error); renderOnlineRoom(); } }
     });
     roomSession = session;
-    if (roomTarget) await session.join(roomTarget); else await session.create();
+    if (roomTarget) await session.join(roomTarget); else await session.create({ boardSize: boardSizeForConfig(config) });
   } catch (error) { if (!session || roomSession === session) roomError = roomErrorText(error); }
   finally { if (!session || roomSession === session) { roomConnecting = false; renderOnlineRoom(); } }
 }
@@ -1506,7 +1531,7 @@ function renderScoreboard(position) {
       viewer == null ? `Ход ${position.turn === 0 ? 'Синих' : 'Красных'}` : viewer === position.turn ? 'Ваш ход' : 'Ход противника';
     status = `<div class="turn-badge" role="status"><span>${summary}</span>${detail ? `<strong>${detail}</strong>` : ''}</div>`;
   }
-  const resultTitle = !desktop || !result ? result?.title : result.winner === 'draw' ? 'Некому праздновать победу' :
+  const resultTitle = !desktop || !result ? result?.title : result.winner === 'draw' ? result.title :
     result.winner === viewer ? 'Вы победили' : result.title.replace(' (Соперник)', '');
   const markup = result ? teamCards + `<div class="team-card match-result ${result.winner === 'draw' ? 'draw' : result.winner === 1 ? 'south' : 'north'}" role="status" aria-live="polite"><div class="team-card-heading"><span class="team-title">${resultTitle}</span></div>${result.reason ? `<div class="match-result-reason">${result.reason}</div>` : ''}</div>` : teamCards + status;
   if ($('#scoreboard').innerHTML !== markup) $('#scoreboard').innerHTML = markup;
@@ -1680,6 +1705,7 @@ function fillSettings(c) {
 function updateSizeLabel() { const form = $('#settings-form'), hex = form.elements.geometry.value === 'hex'; $('#size-label').textContent = hex ? 'Радиус поля' : 'Сторона поля'; form.elements.size.min = hex ? 3 : 6; form.elements.size.max = hex ? 6 : 12; }
 function settingsFromForm() {
   const next = clone(config), form = $('#settings-form'); next.geometry = form.elements.geometry.value; next.size = Number(form.elements.size.value); next.auraDefenseCap = Number(form.elements.auraDefenseCap.value); next.victoryCondition = form.elements.victoryCondition.value; next.deploymentOffset = Number(form.elements.deploymentOffset.value); next.drumShieldMoveBonus = Number(form.elements.drumShieldMoveBonus.value);
+  if (next.geometry === 'square') delete next.hexSideExtension;
   for (const [name] of armyFields) next.army[name] = Number(form.elements['army.' + name].value);
   for (const type of TYPES) for (const [field] of statFields) { const input = form.elements[`stats.${type}.${field}`]; if (input) { if (input.value.trim() === '') throw new Error('Заполни все числовые параметры'); next.stats[type][field] = Number(input.value); } }
   for (const [name] of promotionFields) { const input = form.elements['shieldPromotion.' + name]; if (input.value.trim() === '') throw new Error('Заполни параметры усиления щитоносца'); next.shieldPromotion[name] = Number(input.value); }
@@ -1703,7 +1729,7 @@ $('#settings-form').addEventListener('submit', event => {
     $('#settings-dialog').close(); render();
   } catch (error) { $('#settings-error').textContent = formatGameMessage(error.message); }
 });
-$('#reset-defaults').addEventListener('click', () => fillSettings(DEFAULT_CONFIG));
+$('#reset-defaults').addEventListener('click', () => fillSettings(START_GAME_CONFIG));
 function draggablePiece(cellKey) {
   if (docGuideOpen() || $('dialog[open]') || movement || combat || currentDeaths.length || reviewingTurn || reviewLoading || tableRattle?.active) return null;
   if (editor ? tool === 'erase' : !humanCanMove()) return null;

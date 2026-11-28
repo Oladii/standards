@@ -111,11 +111,12 @@ export class MultiplayerSession {
       if (this.#snapshot) { refresh(); this.#scheduleHeartbeat(); }
     });
   }
-  async #connect(roomId) {
+  async #connect(roomId, options = {}) {
     if (this.#pending || this.#snapshot) throw new MultiplayerError('command_pending');
     const generation = ++this.#generation, sequence = ++this.#requestSequence;
     this.#suspended = false; this.#status = 'connecting'; this.#pending = true; this.#error = null; this.#emit();
     const body = { connectionId: this.connectionId, visibility: this.#visibility() };
+    if (roomId === null && options.boardSize !== undefined) body.boardSize = options.boardSize;
     try {
       const snapshot = await (roomId === null ? this.#client.createRoom(body) : this.#client.joinRoom(roomId, body));
       if (!this.#current(generation)) throw new MultiplayerError('session_closed');
@@ -125,7 +126,7 @@ export class MultiplayerSession {
     } catch (error) { throw this.#failure(error, generation, sequence); }
     finally { if (this.#current(generation)) { this.#pending = false; this.#emit(); } }
   }
-  create() { return this.#connect(null); }
+  create(options = {}) { return this.#connect(null, options); }
   join(roomId) { return this.#connect(roomId); }
   async resync() {
     if (!this.#snapshot || this.#suspended || this.#status === 'closed') return this.#snapshot;

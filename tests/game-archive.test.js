@@ -5,6 +5,26 @@ import { DEFAULT_CONFIG } from '../dist/rules.js';
 import { createGame, validateConfig, validateState } from '../dist/engine.js';
 
 const archiveCopy = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
+
+test('archive preserves automatic draw rules, clock and reason without imported annotations', async () => {
+  const { move, reachable } = await import('../dist/engine.js');
+  const server = archiveServer(), harness = archiveHarness({ fetch: server.fetch });
+  const config = archiveCopy(DEFAULT_CONFIG); config.drawRules.noProgress = 1;
+  for (const stats of Object.values(config.stats)) stats.damage = 0;
+  const initial = createGame(config), mover = initial.pieces.find(p => p.team === 0 && p.type === 'defenseLamp');
+  const final = move(initial, config, mover.id, reachable(mover, initial, config)[0]).state;
+  assert.equal(final.drawReason, 'no-progress');
+  const expected = archiveCopy(final);
+  config.drawRules.annotation = 'private'; final.drawState.annotation = 'private';
+  const recorder = new GameRecorder(harness.options);
+  await recorder.start({ ...archiveFixture(), config, state: initial });
+  await recorder.record('finish', { config, state: final, outcome: { winner: final.winner } });
+  await recorder.flush();
+  const [game] = server.games.values();
+  assert.deepEqual(game.create.initial.config.drawRules, { repetition: 4, noProgress: 1, progress: 'casualties', outcome: 'mutual-defeat' });
+  assert.deepEqual(game.events[0].payload.state, expected);
+  recorder.close();
+});
 class ArchiveTestStorage {
   games = new Map();
   playerId = null;

@@ -15,6 +15,22 @@ function setup(victoryCondition = 'flag-or-combat') {
 const army = (team, types) => types.map((type, i) => ({ id: `${team}-${i}`, team, type }));
 const alive = ['defenseLamp', 'shield'];
 const support = ['defenseLamp', 'scoutLamp', 'horn'];
+for (const [drawReason, reason] of [['repetition', 'Позиция повторилась четыре раза'], ['no-progress', '100 полуходов подряд без прогресса']]) {
+  test(`automatic ${drawReason} displays a draw with its reason`, () => {
+    const ui = setup();
+    ui.context.position = { winner: 'draw', drawReason, pieces: [...army(0, alive), ...army(1, alive)] };
+    const result = vm.runInContext('matchResult(position)', ui.context);
+    assert.equal(result.title, 'Ничья'); assert.equal(result.reason, reason);
+  });
+}
+for (const [drawReason, title, reason] of [['repetition', 'Это не учения', 'Четырёхкратное повторение позиции'], ['no-progress', 'Никто не хотел нападать', 'Сто бессмысленных ходов подряд']]) {
+  test(`current ${drawReason} displays the defeat of both sides`, () => {
+    const ui = setup();
+    ui.context.position = { winner: 'draw', mutualDefeat: true, drawReason, pieces: [...army(0, alive), ...army(1, alive)] };
+    const result = vm.runInContext('matchResult(position)', ui.context);
+    assert.equal(result.title, title); assert.equal(result.reason, reason);
+  });
+}
 const endings = [
   ['flag-or-combat', alive, ['archer'], 0, 'Уничтожено знамя противника'],
   ['flag-or-combat', ['archer'], alive, 1, 'Уничтожено знамя противника'],
@@ -22,13 +38,13 @@ const endings = [
   ['flag-or-combat', ['defenseLamp'], alive, 1, 'Уничтожены все лучники и щитоносцы'],
   ['flag-or-combat', alive, support, 0, 'Уничтожены все лучники и щитоносцы'],
   ['flag-or-combat', support, alive, 1, 'Уничтожены все лучники и щитоносцы'],
-  ['flag-or-combat', ['archer'], ['shield'], 'draw', 'Знамёна обеих сторон уничтожены'],
-  ['flag-or-combat', support, support, 'draw', 'У обеих сторон уничтожены все лучники и щитоносцы'],
-  ['flag-or-combat', ['defenseLamp'], ['defenseLamp'], 'draw', 'У обеих сторон уничтожены все лучники и щитоносцы'],
-  ['flag-or-combat', ['archer'], ['defenseLamp'], 'draw', 'Знамя Синих уничтожено. У Красных уничтожены все лучники и щитоносцы'],
+  ['flag-or-combat', ['archer'], ['shield'], 'draw', 'Все войска разбиты'],
+  ['flag-or-combat', support, support, 'draw', 'Все войска разбиты'],
+  ['flag-or-combat', ['defenseLamp'], ['defenseLamp'], 'draw', 'Все войска разбиты'],
+  ['flag-or-combat', ['archer'], ['defenseLamp'], 'draw', 'Все войска разбиты'],
   ['combat-units', ['shield'], ['defenseLamp'], 0, 'Уничтожены все лучники и щитоносцы'],
   ['combat-units', ['scoutLamp'], ['archer'], 1, 'Уничтожены все лучники и щитоносцы'],
-  ['combat-units', ['horn'], ['scoutLamp'], 'draw', 'У обеих сторон уничтожены все лучники и щитоносцы'],
+  ['combat-units', ['horn'], ['scoutLamp'], 'draw', 'Все войска разбиты'],
   ['all-units', ['shield'], [], 0, 'Уничтожены все фигуры противника'],
   ['all-units', [], [], 'draw', 'Все войска разбиты']
 ];
@@ -38,7 +54,7 @@ for (const [condition, north, south, winner, reason] of endings) test(`result ex
   const position = { ply: 65, turn: 1, winner, pieces };
   const result = ui.context.matchResult(position);
   assert.equal(result.reason, reason); assert.equal(result.winner, winner);
-  assert.equal(result.title, winner === 'draw' ? 'Поражение обеих сторон' : `Победили ${winner === 0 ? 'Синие (Опытный бот)' : 'Красные (Вы)'}`);
+  assert.equal(result.title, winner === 'draw' ? 'Некому праздновать победу' : `Победили ${winner === 0 ? 'Синие (Опытный бот)' : 'Красные (Вы)'}`);
   ui.context.renderGameResult(position);
   assert.equal(ui.nodes['#move-counter'].textContent, 'Ход 66');
   assert.equal(ui.nodes['.arena-top'].dataset.result, '');

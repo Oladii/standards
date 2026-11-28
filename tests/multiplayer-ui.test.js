@@ -43,7 +43,7 @@ function setup({ mobile = true } = {}) {
     move() { throw new Error('Online UI must not run a local move'); },
     checkpoint() { throw new Error('Online UI must not record local history'); }
   });
-  vm.runInContext(declaration('point') + '\n' + declaration('currentSnapshot') + '\n' + declaration('humanCanMove') + '\n' + declaration('docGuideOpen') + '\n'
+  vm.runInContext(source('function boardSizeForConfig(', 'function rememberStartChoice(') + declaration('point') + '\n' + declaration('currentSnapshot') + '\n' + declaration('humanCanMove') + '\n' + declaration('docGuideOpen') + '\n'
     + source('function cancelBattleIntro()', 'function cancelBot()')
     + source('function matchResult(', 'function renderUpdateNotice(') + source('function savedRoomReference()', '\nconst statFields ='), context);
   return { context, $, storage, calls, timers, location };
@@ -53,6 +53,58 @@ function snapshot(overrides = {}) {
     seats: [null, null], participants: [{ guestId: 'me', present: true, seat: null }], self: { guestId: 'me', seat: null },
     lastAction: null, lastResult: null, ...overrides };
 }
+
+test('desktop new-game modes retain their fields and disable only unavailable settings', () => {
+  const ui = setup({ mobile: false });
+  Object.assign(ui.context, { playMode: 'bot', gamePhase: 'setup', refreshingNewGame: false, boardSizeForConfig: () => 'large' });
+  vm.runInContext(source('function renderStartSettings()', 'function render('), ui.context);
+  ui.context.renderStartSettings();
+  assert.equal(ui.$('#start-dialog').dataset.playMode, 'bot');
+  assert.equal(ui.$('#human-side').disabled, false);
+  assert.equal(ui.$('#bot-difficulty').disabled, false);
+  assert.equal(ui.$('#board-size').value, 'large');
+
+  ui.context.playMode = 'local';
+  ui.context.renderStartSettings();
+  assert.equal(ui.$('#start-dialog').dataset.playMode, 'local');
+  assert.equal(ui.$('#human-side').disabled, true);
+  assert.equal(ui.$('#bot-difficulty').disabled, true);
+  assert.equal(ui.$('#first-move').disabled, false);
+  assert.equal(ui.$('.bot-difficulty-field').hidden, false);
+  assert.equal(ui.$('#human-side-field').hidden, false);
+
+  ui.$('#play-mode').dataset.online = 'true';
+  ui.context.renderStartSettings();
+  assert.equal(ui.$('#start-dialog').dataset.playMode, 'online');
+  assert.equal(ui.$('#start-game').textContent, 'Создать комнату');
+  assert.equal(ui.$('#first-move').disabled, true);
+  assert.equal(ui.$('.board-size-field').hidden, false);
+  assert.equal(ui.$('#board-size').value, 'large');
+  assert.equal(ui.$('#board-size').disabled, false);
+
+  ui.$('#play-mode').dataset.online = 'false'; ui.context.playMode = 'bot';
+  ui.context.renderStartSettings();
+  assert.equal(ui.$('#board-size').value, 'large');
+  assert.equal(ui.$('#board-size').disabled, false);
+  assert.equal(ui.$('#human-side').disabled, false);
+  assert.equal(ui.$('#bot-difficulty').disabled, false);
+});
+
+test('mobile online setup hides the separate difficulty field as well as the side field', () => {
+  const ui = setup();
+  Object.assign(ui.context, { playMode: 'bot', gamePhase: 'setup', refreshingNewGame: false, boardSizeForConfig: () => 'small' });
+  vm.runInContext(source('function renderStartSettings()', 'function render('), ui.context);
+  ui.$('#play-mode').dataset.online = 'true';
+  ui.context.renderStartSettings();
+  for (const selector of ['.bot-difficulty-field', '#human-side-field', '.first-move-field']) assert.equal(ui.$(selector).hidden, true);
+  assert.equal(ui.$('.board-size-field').hidden, false);
+  assert.equal(ui.$('#board-size').value, 'small');
+  assert.equal(ui.$('#board-size').disabled, false);
+  ui.$('#play-mode').dataset.online = 'false';
+  ui.context.renderStartSettings();
+  assert.equal(ui.$('.bot-difficulty-field').hidden, false);
+  assert.equal(ui.$('#human-side-field').hidden, false);
+});
 function view(snap, selfSeat = null, overrides = {}) {
   return { snapshot: snap, selfSeat, status: 'connected', pending: false, error: null,
     canMove: selfSeat !== null && snap.phase === 'playing' && snap.state.turn === selfSeat && snap.state.winner === null, ...overrides };
@@ -351,7 +403,7 @@ test('room entry and invitation URLs connect automatically without a name', asyn
     const ui = setup(), calls = []; ui.context.playMode = 'local'; ui.context.save = () => true;
     ui.context.MultiplayerSession = class { create(...args) { calls.push(['create', args]); return Promise.resolve(); } join(...args) { calls.push(['join', args]); return Promise.resolve(); } };
     ui.context.openOnlineRoom(roomId); await Promise.resolve();
-    assert.deepEqual(calls, roomId ? [['join', ['room-a']]] : [['create', []]]);
+    assert.deepEqual(plain(calls), roomId ? [['join', ['room-a']]] : [['create', [{ boardSize: 'standard' }]]]);
     ui.context.rememberRoom('room-a'); assert.deepEqual(JSON.parse(ui.storage.get('online')), { roomId: 'room-a' });
   }
 });
@@ -675,7 +727,7 @@ test('finished matches keep the team rows in layout under one shared result', ()
     assert.equal((markup.match(/class="team-card match-result /g) || []).length, 1);
     assert.match(markup, /match-result/);
     assert.doesNotMatch(markup, /data-claim-seat|data-stand-seat/);
-    assert.ok(markup.includes(winner === 'draw' ? 'Поражение обеих сторон' : `Победили ${winner === 0 ? 'Синие' : 'Красные'}`));
+    assert.ok(markup.includes(winner === 'draw' ? 'Некому праздновать победу' : `Победили ${winner === 0 ? 'Синие' : 'Красные'}`));
   }
 });
 test('team results stay hidden during combat, movement, history, setup and unconfirmed moves', () => {

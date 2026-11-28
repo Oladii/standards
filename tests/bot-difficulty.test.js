@@ -26,7 +26,7 @@ function setup() {
     tableRattle: null, tableKnocks: null, boardDrag: null, config: clone(DEFAULT_CONFIG), state: clone(createGame(DEFAULT_CONFIG)), gamePhase: 'playing', editor: false,
     playMode: 'bot', humanTeam: 1, firstMove: 'south', history: [], log: [], lastTurn: null, previousGame: null, positionKind: 'default',
     STORAGE: 'test', BALANCE_REVISION: 5, PRESET_REVISION: 1, START_PREFS_REVISION: 1, CURRENT_GAME_VERSION: '0.1.20', gameVersion: '0.1.19',
-    DEFAULT_CONFIG, upgradeSelectedBalancePreset, validateConfig, validateState, prepareStartPosition, startPreferences: null, refreshingNewGame: false, startRefreshController: null, AbortController, movement: null, combat: null,
+    DEFAULT_CONFIG, START_GAME_CONFIG: DEFAULT_CONFIG, upgradeSelectedBalancePreset, validateConfig, validateState, prepareStartPosition, startPreferences: null, refreshingNewGame: false, startRefreshController: null, AbortController, movement: null, combat: null,
     localStorage: { setItem(key, value) { saved = JSON.parse(value); } },
     $: selector => nodes[selector], resetBotContext() {}, startBattleIntro() {}, openStartSettings() {}, renderStartSettings() {},
     archiveRecorder: { resume() {}, start() {} }, toast(message) { throw Error(message); }, readSnapshot: clone, readLastTurn: value => value,
@@ -34,7 +34,7 @@ function setup() {
     recentBotHistory: () => [], botFailures: 0, botRunner: { run(value) { request = value; } },
     render() { context.save(); }, currentSnapshot: () => clone({ config: context.config, state: context.state, log: context.log, positionKind: context.positionKind, gameVersion: context.gameVersion }) });
   vm.runInContext(app.match(/^let botDifficulty = .*$/m)[0], context);
-  for (const name of ['cancelStartRefresh', 'dismissDialog', 'rememberStartChoice', 'readStartPreferences', 'currentStartPreferences', 'applyStartPreferences', 'save', 'archiveGameMetadata', 'readPreviousGame', 'resetNewGameDefaults', 'openNewGame', 'returnToGame', 'startBot', 'startingTeam', 'startGame']) vm.runInContext(declaration(name), context);
+  for (const name of ['cancelStartRefresh', 'dismissDialog', 'rememberStartChoice', 'readStartPreferences', 'boardSizeForConfig', 'currentStartPreferences', 'applyStartPreferences', 'save', 'archiveGameMetadata', 'readPreviousGame', 'resetNewGameDefaults', 'openNewGame', 'returnToGame', 'startBot', 'startingTeam', 'startGame']) vm.runInContext(declaration(name), context);
   for (const id of ['bot-difficulty', 'first-move', 'play-mode', 'human-side']) vm.runInContext(app.split('\n').find(line => line.startsWith(`$('#${id}').addEventListener`)), context);
   return { context, run: code => vm.runInContext(code, context), saved: () => saved, request: () => request,
     change: value => handler({ target: { value } }), changePreference: (id, value) => handlers.get(id)({ target: { value } }) };
@@ -85,7 +85,7 @@ test('all start selections survive cancel, serialization and the next new game w
   await ui.run('openNewGame()');
   ui.changePreference('first-move', 'north'); ui.changePreference('human-side', '0');
   ui.changePreference('play-mode', 'local'); ui.change('training');
-  assert.deepEqual(ui.saved().startPreferences, { firstMove: 'north', playMode: 'local', humanTeam: 0, botDifficulty: 'training', positionKind: 'default', customSetup: null, explicit: {firstMove:true,humanTeam:true,botDifficulty:true}, defaults: DEFAULT_START_CHOICES });
+  assert.deepEqual(ui.saved().startPreferences, { firstMove: 'north', playMode: 'local', humanTeam: 0, botDifficulty: 'training', boardSize: 'standard', positionKind: 'default', customSetup: null, explicit: {firstMove:true,humanTeam:true,botDifficulty:true}, defaults: DEFAULT_START_CHOICES });
   ui.run('returnToGame()');
   assert.equal(ui.run('botDifficulty'), 'hard'); assert.equal(ui.context.playMode, 'bot');
   assert.equal(ui.context.humanTeam, 1); assert.equal(ui.context.firstMove, 'south');
@@ -117,9 +117,9 @@ test('custom setup remembers the original formation and rules, never the later b
 test('invalid remembered values fall back safely without discarding other valid selections', () => {
   const ui = setup();
   const defaults = ui.run("readStartPreferences({ playMode: 'invalid', humanTeam: 4, firstMove: 'none', botDifficulty: 'constructor' })");
-  assert.deepEqual(clone(defaults), { playMode: 'bot', humanTeam: 1, firstMove: 'random', botDifficulty: 'training', positionKind: 'default', customSetup: null, explicit: {firstMove:false,humanTeam:false,botDifficulty:false}, defaults: DEFAULT_START_CHOICES });
+  assert.deepEqual(clone(defaults), { playMode: 'bot', humanTeam: 1, firstMove: 'random', botDifficulty: 'training', boardSize: 'standard', positionKind: 'default', customSetup: null, explicit: {firstMove:false,humanTeam:false,botDifficulty:false}, defaults: DEFAULT_START_CHOICES });
   const custom = ui.run("readStartPreferences({ playMode: 'local', humanTeam: 0, firstMove: 'south', botDifficulty: 'hard', positionKind: 'custom', customSetup: {config: {}, state: {pieces: [{id: 'bad'}]}} })");
-  assert.deepEqual(clone(custom), { playMode: 'local', humanTeam: 0, firstMove: 'south', botDifficulty: 'hard', positionKind: 'default', customSetup: null, explicit: {firstMove:true,humanTeam:true,botDifficulty:true}, defaults: DEFAULT_START_CHOICES });
+  assert.deepEqual(clone(custom), { playMode: 'local', humanTeam: 0, firstMove: 'south', botDifficulty: 'hard', boardSize: 'standard', positionKind: 'default', customSetup: null, explicit: {firstMove:true,humanTeam:true,botDifficulty:true}, defaults: DEFAULT_START_CHOICES });
 });
 
 test('all three names appear in setup and the active game caption', () => {
@@ -219,6 +219,8 @@ test('easy performs a shallower legal search; hard retains the former search set
   const easy = chooseBotAction(state, config, { ...BOT_DIFFICULTIES.easy, seed: 39 });
   const hard = chooseBotAction(state, config, { ...BOT_DIFFICULTIES.hard, seed: 39 });
   assert.equal(easy.stats.maxDepth, 2); assert.equal(hard.stats.maxDepth, 4);
+  assert.equal(easy.stats.searchWidth, undefined);
+  assert.deepEqual(hard.stats.searchWidth, { root: 16, reply: 8 });
   assert.ok(easy.stats.nodes < hard.stats.nodes);
   for (const result of [easy, hard]) assert.equal(move(state, config, result.action.id, result.action.to).state.ply, 1);
   assert.deepEqual(hard.action, chooseBotAction(state, config, { depth: 4, seed: 39 }).action);

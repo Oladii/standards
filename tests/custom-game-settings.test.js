@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { DEFAULT_CONFIG } from '../dist/rules.js';
+import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG, upgradeSelectedBalancePreset } from '../dist/rules.js';
+import { createGame, validateConfig } from '../dist/engine.js';
 const app=fs.readFileSync(new URL('../dist/app.js',import.meta.url),'utf8');
 test('combat parameters are reachable only from custom game setup',()=>{
  const start=app.indexOf("$('#settings-open').addEventListener");
@@ -15,15 +16,26 @@ test('combat parameters are reachable only from custom game setup',()=>{
   vm.runInContext(source,context);click();assert.equal(opened,allowed?1:0);assert.equal(filled,opened);
  }
 });
-test('standard setup restores both default rules and formation while keeping the previous game',()=>{
- let change;
- const previousGame={saved:true};
- const context=vm.createContext({playMode:'local',gamePhase:'setup',positionKind:'custom',editor:false,config:{custom:true},DEFAULT_CONFIG,previousGame,
-  clone:structuredClone,createGame:c=>({standard:c===context.config}),resetBotContext(){},render(){},toast(){},
-  $:()=>({addEventListener:(_type,fn)=>{change=fn;}})});
- const start=app.indexOf("$('#position-kind').addEventListener");
+test('board presets restore their rules and formations while keeping the previous game',()=>{
+ const handlers=new Map(),previousGame={saved:true};
+ const context=vm.createContext({playMode:'local',gamePhase:'setup',positionKind:'custom',editor:false,refreshingNewGame:false,config:{custom:true},
+  START_GAME_CONFIG:DEFAULT_CONFIG,WIDE_PLAYTEST_CONFIG,SMALL_PLAYTEST_CONFIG,previousGame,startPreferences:{boardSize:'large'},CURRENT_GAME_VERSION:'latest',
+  createGame,validateConfig,upgradeSelectedBalancePreset,resetBotContext(){},render(){},toast(error){throw new Error(error);},
+  $:selector=>({addEventListener:(_type,fn)=>handlers.set(selector,fn)})});
+ const reset=app.indexOf('function resetNewGameDefaults(');
+ vm.runInContext(app.slice(reset,app.indexOf('\nfunction applyStartPreferences',reset)),context);
+ const start=app.indexOf("$('#board-size').addEventListener");
  vm.runInContext(app.slice(start,app.indexOf("$('#configure-position').addEventListener",start)),context);
- change({target:{value:'default'}});assert.deepEqual(context.config,DEFAULT_CONFIG);assert.equal(context.positionKind,'default');assert.equal(context.previousGame,previousGame);
+ const change=(selector,value)=>handlers.get(selector)({target:{value}});
+ change('#position-kind','default');
+ assert.deepEqual(context.config,WIDE_PLAYTEST_CONFIG);
+ for (const [size,preset] of [['small',SMALL_PLAYTEST_CONFIG],['standard',DEFAULT_CONFIG],['large',WIDE_PLAYTEST_CONFIG]]) {
+  change('#board-size',size);
+  assert.deepEqual(context.config,preset);
+  assert.deepEqual(context.state,createGame(preset));
+  assert.equal(context.positionKind,'default');
+  assert.equal(context.previousGame,previousGame);
+ }
 });
 test('settings button is outside the header and grouped with custom formation controls',()=>{
  const html=fs.readFileSync(new URL('../dist/index.html',import.meta.url),'utf8');

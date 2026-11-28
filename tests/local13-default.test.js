@@ -15,7 +15,9 @@ const expected={pieces:north.flatMap(([type,q,r,group],index)=>[
 
 test('release defaults retain revision23 parameters and the exact approved 13-per-side formation',()=>{
   assert.equal(BALANCE_REVISION,23);
-  assert.equal(createHash('sha256').update(JSON.stringify(DEFAULT_CONFIG)).digest('hex'),'0b3c2cb65a96a63b203bfe8e52891df7ffee3535406c8274c536b3ffaaa4038a');
+  assert.deepEqual(DEFAULT_CONFIG.drawRules, { repetition: 4, noProgress: 100, progress: 'casualties', outcome: 'mutual-defeat' });
+  const { drawRules, ...priorConfig } = DEFAULT_CONFIG;
+  assert.equal(createHash('sha256').update(JSON.stringify(priorConfig)).digest('hex'),'0b3c2cb65a96a63b203bfe8e52891df7ffee3535406c8274c536b3ffaaa4038a');
   const state=createGame(DEFAULT_CONFIG);assert.deepEqual(state,expected);assert.deepEqual(createScenario('start',DEFAULT_CONFIG),expected);
   assert.equal(new Set(state.pieces.map(p=>`${p.q},${p.r}`)).size,26);
   assert.deepEqual(validateState(state,DEFAULT_CONFIG),state);

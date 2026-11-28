@@ -11,8 +11,8 @@ import { needsNewGame } from '../dist/new-game-refresh.js';
 const app=fs.readFileSync(new URL('../dist/app.js',import.meta.url),'utf8');
 const plain=value=>JSON.parse(JSON.stringify(value));
 const pendingHelper=app.slice(app.indexOf('function readStartPreferences('),app.indexOf("try {\n  const raw = localStorage.getItem(STORAGE);"));
-const loadBlock=app.slice(app.indexOf("try {\n  const raw = localStorage.getItem(STORAGE);"),app.indexOf('\nfunction resetNewGameDefaults()'));
-const resetDeclaration=app.slice(app.indexOf('function resetNewGameDefaults()'),app.indexOf('\n// Standard setups use this release'));
+const loadBlock=app.slice(app.indexOf("try {\n  const raw = localStorage.getItem(STORAGE);"),app.indexOf('\nfunction resetNewGameDefaults('));
+const resetDeclaration=app.slice(app.indexOf('function resetNewGameDefaults('),app.indexOf('\n// Standard setups use this release'));
 function setup(overrides={}){
   const config=clone(PREVIOUS_UNCAPPED_CONFIG),state=createGame(config);
   const snapshot={config,state,log:[],positionKind:'default',gameVersion:'0.1.36'};
@@ -20,7 +20,7 @@ function setup(overrides={}){
   let checkpoints=0;
   const readSnapshot=value=>({...clone(value),config:validateConfig(value.config),state:validateState(value.state,value.config)});
   const context=vm.createContext({ DEFAULT_START_CHOICES, resolveStartChoices, hasNewerGameVersion, CURRENT_RULES_VERSION: '0.1.20', latestRulesVersion: null,DEFAULT_CONFIG,PREVIOUS_LOCAL_CONFIG,BALANCE_REVISION,updateSavedBalance,upgradeSelectedBalancePreset,clone,validateConfig,validateState,createGame,classifyPosition,startPreferences:null,
-    config:clone(DEFAULT_CONFIG),state:createGame(DEFAULT_CONFIG),history:[],log:[],lastTurn:null,previousGame:null,selected:null,
+    START_GAME_CONFIG:DEFAULT_CONFIG,config:clone(DEFAULT_CONFIG),state:createGame(DEFAULT_CONFIG),history:[],log:[],lastTurn:null,previousGame:null,selected:null,
     STORAGE:'lamps-prototype-v1',CURRENT_GAME_VERSION:'0.1.39',PRESET_REVISION:1,START_PREFS_REVISION:2,
     firstMove:'random',playMode:'bot',humanTeam:1,botDifficulty:'easy',readBotDifficulty:value=>value||'easy',gameVersion:'0.1.39',gamePhase:'setup',positionKind:'default',editor:false,
     readSnapshot,readPreviousGame:value=>value?clone(value):null,readLastTurn:value=>clone(value??null),lastTurnFromHistory:()=>null,
@@ -40,7 +40,7 @@ test('production entry points use the existing saves and enable analytics and th
     ['http://127.0.0.1:35810', '/standards/', false],
     ['null', '/Lamps.html', false],
   ]) {
-    const expected = production ? 'lamps-prototype-v1' : 'lamps-local-playtest13-v1';
+    const expected = production ? 'lamps-prototype-v1' : 'lamps-local-wide-board-v4';
     assert.equal(vm.runInNewContext(declaration,{location:{origin,pathname}}),expected);
   }
 });
@@ -87,7 +87,7 @@ test('reloading retains next-game preferences separately from the restored battl
   const config=clone(DEFAULT_CONFIG),state=createGame(config);state.ply=12;
   const preferences={playMode:'local',humanTeam:0,firstMove:'north',botDifficulty:'training',positionKind:'default',customSetup:null};
   const ui=setup({config,state,balanceRevision:23,startPrefsRevision:2,gamePhase:'playing',playMode:'bot',humanTeam:1,firstMove:'south',botDifficulty:'hard',startPreferences:preferences});
-  assert.deepEqual(plain(ui.context.startPreferences),{...preferences,...resolveStartChoices(preferences)});
+  assert.deepEqual(plain(ui.context.startPreferences),{...preferences,...resolveStartChoices(preferences),boardSize:'standard'});
   assert.equal(ui.context.playMode,'bot');assert.equal(ui.context.botDifficulty,'hard');
   assert.equal(ui.context.firstMove,'south');assert.deepEqual(plain(ui.context.state),state);
 });
@@ -95,7 +95,7 @@ test('reloading retains next-game preferences separately from the restored battl
 test('old running saves migrate their explicit choices without treating the battle as a custom start',()=>{
   const config=clone(DEFAULT_CONFIG),state=createGame(config);state.ply=16;
   const ui=setup({config,state,balanceRevision:23,startPrefsRevision:2,gamePhase:'playing',positionKind:'custom',playMode:'local',humanTeam:0,firstMove:'north',botDifficulty:'hard'});
-  assert.deepEqual(plain(ui.context.startPreferences),{playMode:'local',humanTeam:0,firstMove:'north',botDifficulty:'hard',positionKind:'default',customSetup:null,explicit:{firstMove:true,humanTeam:true,botDifficulty:true},defaults:DEFAULT_START_CHOICES});
+  assert.deepEqual(plain(ui.context.startPreferences),{playMode:'local',humanTeam:0,firstMove:'north',botDifficulty:'hard',boardSize:'standard',positionKind:'default',customSetup:null,explicit:{firstMove:true,humanTeam:true,botDifficulty:true},defaults:DEFAULT_START_CHOICES});
   assert.deepEqual(plain(ui.context.state),state);
 });
 

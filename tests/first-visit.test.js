@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { DEFAULT_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance } from '../dist/rules.js';
+import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance } from '../dist/rules.js';
 import { clone, cells, createGame, validateConfig, validateState, analyze, reachable, shieldCanRetreat, inspectCell } from '../dist/engine.js';
 import { DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, readBotDifficulty } from '../dist/bot-client.js';
 import { classifyPosition, prepareStartPosition } from '../dist/start-position.js';
@@ -22,14 +22,14 @@ function declaration(name) {
   return app.slice(start, app.slice(start, lineEnd).endsWith('}') ? lineEnd : app.indexOf('\n}', lineEnd) + 2);
 }
 const initialDeclarations = [
-  'let config =', 'let gameVersion =', 'let firstMove =', 'let gamePhase =',
+  'const START_GAME_CONFIG =', 'let config =', 'let gameVersion =', 'let firstMove =', 'let gamePhase =',
   'let botDifficulty =', 'let startPreferences =', 'let playMode =', 'let hint =',
   'let selected =', 'let report =', 'const STORAGE =', 'const PRESET_REVISION =',
   'const START_PREFS_REVISION =', 'let presetUpdated =', 'let refreshingNewGame =',
   'let currentDeaths =', 'let movement =', 'let reviewTurn =', 'let roomSession =',
   'let battleIntro =', 'const BATTLE_INTRO_DURATION ='
 ].map(line).join('\n');
-const storageSource = app.slice(app.indexOf('function currentSnapshot()'), app.indexOf('\nfunction resetNewGameDefaults()'));
+const storageSource = app.slice(app.indexOf('function currentSnapshot()'), app.indexOf('\nfunction resetNewGameDefaults('));
 const bootStart = app.lastIndexOf("if (gamePhase === 'playing') archiveRecorder.resume(archiveGameMetadata());");
 assert.ok(bootStart >= 0, 'Missing app boot sequence');
 const bootSource = app.slice(bootStart, app.indexOf('\nglobalThis.window?.gameSelects?.mount();', bootStart));
@@ -57,7 +57,7 @@ function boot({ raw = null, roll = 0.1, storageError = false, fresh = false, hre
   const noop = () => {};
   context = vm.createContext({
     tableRattle: null, tableKnocks: null, boardDrag: null, roomMovePreview: null, startRefreshController: null, freshNewGameRequested: fresh, DEFAULT_START_CHOICES, resolveStartChoices, hasNewerGameVersion, CURRENT_RULES_VERSION: '0.1.20', latestRulesVersion: null,
-    DEFAULT_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance, upgradeSelectedBalancePreset: value => value,
+    DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance, upgradeSelectedBalancePreset: value => value,
     clone, createGame, validateConfig, validateState, analyze, reachable, shieldCanRetreat, inspectCell,
     DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, readBotDifficulty, classifyPosition, prepareStartPosition,
     URL, location: { href }, CURRENT_GAME_VERSION: version, archiveIsSite: false, $: node, window: {},
@@ -118,7 +118,7 @@ for (const [roll, turn] of [[0.1, 0], [0.9, 1]]) {
     assert.ok(ui.writes.some(write => !write.ready && write.saved.gamePhase === 'playing'));
     assert.equal(ui.saved().gamePhase, 'playing'); assert.equal(ui.saved().state.turn, turn);
     assert.deepEqual(ui.saved().startPreferences, {
-      playMode: 'bot', humanTeam: 1, firstMove: 'random', botDifficulty: 'training', positionKind: 'default', customSetup: null, explicit: {firstMove:false,humanTeam:false,botDifficulty:false}, defaults: DEFAULT_START_CHOICES
+      playMode: 'bot', humanTeam: 1, firstMove: 'random', botDifficulty: 'training', boardSize: 'standard', positionKind: 'default', customSetup: null, explicit: {firstMove:false,humanTeam:false,botDifficulty:false}, defaults: DEFAULT_START_CHOICES
     });
     assert.deepEqual(ui.timers.map(({ delay, ready }) => ({ delay, ready })), [{ delay: 1000, ready: false }]);
     ui.render();
@@ -192,7 +192,7 @@ test('a saved battle resumes its progress, history and choices without preparing
     startPreferences: { playMode: 'local', humanTeam: 1, firstMove: 'south', botDifficulty: 'hard', positionKind: 'default', customSetup: null }
   });
   const ui = boot({ raw: JSON.stringify(saved) });
-  assert.deepEqual(ui.saved(), { ...saved, startPreferences: { ...saved.startPreferences, ...resolveStartChoices(saved.startPreferences) } });
+  assert.deepEqual(ui.saved(), { ...saved, startPreferences: { ...saved.startPreferences, ...resolveStartChoices(saved.startPreferences), boardSize: 'standard' } });
   assert.equal(ui.read('gamePhase'), 'playing'); assert.equal(ui.read('gameVersion'), '0.1.70');
   assert.deepEqual(ui.read('state'), state); assert.deepEqual(ui.read('history'), saved.history);
   assert.deepEqual(ui.read('lastTurn'), saved.lastTurn);
@@ -211,6 +211,15 @@ test('malformed, empty and unavailable storage start a game with defaults', () =
     assert.equal(ui.saved().gamePhase, 'playing');
     assert.equal(ui.nodes.get('#start-setup').hidden, true);
   }
+});
+
+test('older large-field saves retain their board and default to large for the next game', () => {
+  const config = WIDE_PLAYTEST_CONFIG;
+  const state = { ...createGame(config), ply: 3 };
+  const saved = savedSetup({ config, state, gamePhase: 'playing' });
+  const ui = boot({ raw: JSON.stringify(saved) });
+  assert.deepEqual(ui.read('state'), state);
+  assert.equal(ui.saved().startPreferences.boardSize, 'large');
 });
 
 test('a first visit through an invitation does not start an unrelated solo match', () => {

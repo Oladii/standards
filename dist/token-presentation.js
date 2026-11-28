@@ -14,6 +14,15 @@ export const TOKEN_BADGE_LAYOUT = Object.freeze({statInkY:47.83984375, incomingI
 const tokenX = value => (value - 120) * TOKEN_UNIT_SCALE;
 const tokenY = value => (value - 120) * TOKEN_UNIT_SCALE;
 const TOKEN_GLYPH_CENTER_Y = 112;
+// Center and square bitmap size in the original 240-unit token coordinates.
+const TOKEN_EMBLEM_LAYOUT = {
+  shield: [120, 114, 118],
+  archer: [120, 106, 129],
+  scoutLamp: [120, 114, 120],
+  attackLamp: [120, 112.5, 110],
+  defenseLamp: [120, 110, 102],
+  horn: [119, 105, 111],
+};
 const tokenImageUrls = new Map();
 let tokenMaskSequence = 0;
 
@@ -38,9 +47,65 @@ function tokenImageUrl(source) {
   return tokenImageUrls.get(source);
 }
 
-// SVG <image> has no srcset. Refresh mounted tokens when the user zooms
-// or moves the window to a display with a different pixel density.
-if (Array.isArray(TOKEN_ART['body-blue-leather']) && typeof window !== 'undefined' && window.matchMedia) {
+function tokenEmblemUrl(variants, cssSize) {
+  const physicalSize = cssSize * (globalThis.devicePixelRatio || 1) * (globalThis.visualViewport?.scale || 1);
+  const widths = Object.keys(variants);
+  const width = widths.find(width => Number(width) >= physicalSize) ?? widths.at(-1);
+  return tokenImageUrl(variants[width]);
+}
+
+// SVG images lack srcset. Measure their on-screen size after insertion and
+// when the SVG viewport changes, including changes to the board viewBox.
+const TOKEN_EMBLEM_SELECTOR = 'image.token-ivory-emblem[data-artwork]';
+const tokenEmblemViewports = new Set();
+const emblemResizeObserver = typeof document !== 'undefined'
+  && typeof ResizeObserver === 'function' && typeof MutationObserver === 'function'
+  ? new ResizeObserver(refreshTokenEmblems) : null;
+
+function refreshTokenEmblems() {
+  const viewports = new Set(), updates = [];
+  for (const image of document.querySelectorAll(TOKEN_EMBLEM_SELECTOR)) {
+    const viewport = image.ownerSVGElement;
+    if (viewport) viewports.add(viewport);
+    const { width, height } = image.getBoundingClientRect();
+    const size = Math.max(width, height);
+    if (size > 0) {
+      const url = tokenEmblemUrl(TOKEN_ART[image.dataset.artwork], size);
+      if (url !== image.getAttribute('href')) updates.push([image, url]);
+    }
+  }
+  for (const viewport of tokenEmblemViewports) {
+    if (!viewports.has(viewport)) {
+      emblemResizeObserver.unobserve(viewport);
+      tokenEmblemViewports.delete(viewport);
+    }
+  }
+  for (const viewport of viewports) {
+    if (!tokenEmblemViewports.has(viewport)) {
+      tokenEmblemViewports.add(viewport);
+      emblemResizeObserver.observe(viewport);
+    }
+  }
+  for (const [image, url] of updates) image.setAttribute('href', url);
+}
+
+if (emblemResizeObserver) {
+  const containsEmblem = node => node.nodeType === 1
+    && (node.matches(TOKEN_EMBLEM_SELECTOR) || node.querySelector(TOKEN_EMBLEM_SELECTOR));
+  const emblemObserver = new MutationObserver(records => {
+    const changed = records.some(record => record.type === 'attributes' ? containsEmblem(record.target)
+      : [...record.addedNodes, ...record.removedNodes].some(containsEmblem));
+    if (changed) refreshTokenEmblems();
+  });
+  emblemObserver.observe(document.documentElement, {
+    subtree: true, childList: true, attributes: true, attributeFilter: ['viewBox'],
+  });
+  window.visualViewport?.addEventListener('resize', refreshTokenEmblems);
+  refreshTokenEmblems();
+}
+
+// Re-arm the resolution query when browser zoom or the display density changes.
+if (typeof window !== 'undefined' && window.matchMedia) {
   let density = window.devicePixelRatio;
   let densityQuery = window.matchMedia(`(resolution: ${density}dppx)`);
   function refreshTokenDensity() {
@@ -49,6 +114,7 @@ if (Array.isArray(TOKEN_ART['body-blue-leather']) && typeof window !== 'undefine
     density = window.devicePixelRatio;
     densityQuery = window.matchMedia(`(resolution: ${density}dppx)`);
     densityQuery.addEventListener('change', refreshTokenDensity);
+    if (emblemResizeObserver) refreshTokenEmblems();
     for (const image of document.querySelectorAll('image.token-art[data-artwork]')) {
       const variants = TOKEN_ART[image.dataset.artwork];
       if (Array.isArray(variants)) image.setAttribute('href', tokenImageUrl(variants));
@@ -59,7 +125,11 @@ if (Array.isArray(TOKEN_ART['body-blue-leather']) && typeof window !== 'undefine
 }
 
 export function tokenArtwork(kind, x, y, width, height, className = '', source = TOKEN_ART[kind]) {
-  return `<image class="token-art ${className}" data-artwork="${kind}" href="${tokenImageUrl(source)}" x="${x}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="none" aria-hidden="true"/>`;
+  // The observer assigns the first URL before paint, avoiding a second download.
+  const href = className === 'token-ivory-emblem'
+    ? emblemResizeObserver ? '' : ` href="${tokenEmblemUrl(source, Math.max(width, height))}"`
+    : ` href="${tokenImageUrl(source)}"`;
+  return `<image class="token-art ${className}" data-artwork="${kind}"${href} x="${x}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="none" aria-hidden="true"/>`;
 }
 
 function veteranWreath() {
@@ -75,11 +145,17 @@ export function renderTokenBody(appearance, displayTeam = 0) {
   const bodyKind = `body-${team}-leather`;
   const body = tokenArtwork(bodyKind, tokenX(0), tokenY(0), 240 * TOKEN_UNIT_SCALE, 240 * TOKEN_UNIT_SCALE, 'token-body-image');
   const tint = `<circle class="token-team-tint ${side}" r="${85.5 * TOKEN_UNIT_SCALE}" fill="none"/>`;
-  const emblemKind = appearance.type === 'defenseLamp' ? `type-defenseLamp-${team}-ivory` : `type-${appearance.type}-ivory`;
-  const icon = TOKEN_ART[emblemKind]
-    ? tokenArtwork(emblemKind, tokenX(0), tokenY(0), 240 * TOKEN_UNIT_SCALE, 180 * TOKEN_UNIT_SCALE, 'token-ivory-emblem')
+  const emblemKind = `type-${appearance.type}-ivory`;
+  const emblemLayout = TOKEN_EMBLEM_LAYOUT[appearance.type];
+  const icon = emblemLayout && TOKEN_ART[emblemKind]
+    ? renderTokenEmblem(emblemKind, emblemLayout)
     : `<g transform="translate(${tokenX(65)},${tokenY(TOKEN_GLYPH_CENTER_Y - 55)}) scale(${110/24*TOKEN_UNIT_SCALE})">${appearance.icon || ''}</g>`;
   return `<g class="token-body-paint">${body}${tint}</g><circle class="piece-circle" r="${88*TOKEN_UNIT_SCALE}"/>${appearance.veteran?veteranWreath():''}<g class="piece-icon" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${icon}</g>`;
+}
+
+function renderTokenEmblem(kind, [x, y, size]) {
+  const half = size / 2, units = size * TOKEN_UNIT_SCALE;
+  return tokenArtwork(kind, tokenX(x - half), tokenY(y - half), units, units, 'token-ivory-emblem');
 }
 
 // Actual glyph ink bounds from the embedded Belwe font, in its 2048 UPM.

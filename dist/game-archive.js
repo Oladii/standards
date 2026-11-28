@@ -22,8 +22,9 @@ const ArchivePick = (value, fields) => {
   return Object.fromEntries(fields.filter(field => Object.hasOwn(value, field)).map(field => [field, value[field]]));
 };
 const ArchiveConfig = value => {
-  const config = ArchivePick(value, ['version', 'geometry', 'size', 'army', 'stats', 'experiments', 'shieldPromotion', 'auraDefenseCap', 'victoryCondition', 'deploymentOffset', 'shieldDefenseOnly', 'drumShieldMoveBonus', 'centerArchers', 'drumMoveAllies', 'archerEdgeDamageBonus']);
+  const config = ArchivePick(value, ['version', 'geometry', 'size', 'army', 'stats', 'experiments', 'shieldPromotion', 'auraDefenseCap', 'victoryCondition', 'deploymentOffset', 'shieldDefenseOnly', 'drumShieldMoveBonus', 'centerArchers', 'drumMoveAllies', 'archerEdgeDamageBonus', 'drawRules']);
   if (!config || typeof config !== 'object' || Array.isArray(config)) return config;
+  if (Object.hasOwn(config, 'drawRules')) config.drawRules = ArchivePick(config.drawRules, ['repetition', 'noProgress', 'progress', 'outcome']);
   if (Object.hasOwn(config, 'army')) config.army = ArchivePick(config.army, ['groups', 'shields', 'archers', 'attackLamps', 'defenseLamps', 'scoutLamps', 'centralShields', 'rearArchers', 'rearShields', 'rearSupportOffset', 'horns']);
   if (Object.hasOwn(config, 'stats')) {
     config.stats = ArchivePick(config.stats, ArchivePieceTypes);
@@ -42,7 +43,8 @@ const ArchiveConfig = value => {
 };
 const ArchivePiece = (value, death = false) => ArchivePick(value, ['id', 'type', 'team', 'q', 'r', 'group', 'reachedFarEdge', 'archerReachedFarEdge', ...(death ? ['incoming', 'fortitude'] : [])]);
 const ArchiveState = value => {
-  const state = ArchivePick(value, ['pieces', 'turn', 'ply', 'winner']);
+  const state = ArchivePick(value, ['pieces', 'turn', 'ply', 'winner', 'drawState', 'drawReason', 'mutualDefeat']);
+  if (state && Object.hasOwn(state, 'drawState')) state.drawState = ArchivePick(state.drawState, ['noProgress', 'positions']);
   if (state && Array.isArray(state.pieces)) state.pieces = state.pieces.map(piece => ArchivePiece(piece));
   return state;
 };
