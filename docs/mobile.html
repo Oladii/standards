@@ -710,7 +710,7 @@ to{opacity:1}}
 .token-team-tint{mix-blend-mode:normal}
 .token-team-tint.north{opacity:1}
 .token-art,.token-digit,.token-number{pointer-events:none}
-.token-ivory-emblem{filter:brightness(1.08)}
+.token-ivory-emblem{--ivory-brightness:1.2;filter:var(--ivory-relief-filter,) brightness(var(--ivory-brightness))}
 .piece>.piece-circle,.moving-token>.piece-circle,.death-token>.piece-circle,.lesson-piece>.piece-circle,.preview-ghost>.piece-circle,:is(.piece,.moving-token) .restoring-token>.piece-circle{fill:none;stroke:none;filter:none}
 .piece.north>.piece-circle,.piece.south>.piece-circle,.moving-token.north>.piece-circle,.moving-token.south>.piece-circle,.death-ghost .death-token>.piece-circle{fill:none}
 .piece .piece-icon,.moving-token .piece-icon,.death-token .piece-icon,.lesson-piece .piece-icon,.preview-ghost .piece-icon{fill:none;stroke:#fffdf7;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
@@ -1689,7 +1689,7 @@ body.mobile-game dialog:not(#first-move-dialog)[open]{box-sizing:border-box;posi
           <p class="muted tiny">Нажми на фигуру и пустую клетку, чтобы переставить её. Палитра добавляет фигуры, ластик удаляет. «Рассчитать» проверяет бой один раз.</p>
           <button id="editor-done" class="button primary full">Готово</button>
         </div>
-        <div class="panel-footer"><div id="sound-control"><button id="sound-toggle" class="button subtle" type="button" aria-label="Громкость" aria-expanded="false" aria-controls="sound-scale" data-muted="false" title="Громкость: 50%"><span data-sound-icon="on" aria-hidden="true"></span><span data-sound-icon="off" aria-hidden="true"></span><span data-sound-icon="close" aria-hidden="true"></span></button><div id="sound-scale" hidden><input id="sound-volume" type="range" min="0" max="100" step="1" value="50" aria-label="Громкость"><output id="sound-value" for="sound-volume">50%</output></div></div><span class="version" id="app-version"><span><span id="version-number" data-rules-version="0.1.161">0.1.162</span><span id="version-channel"></span></span><span id="version-build" data-built-at="2026-11-28T22:22:50.898Z">29.11.2026</span></span></div>
+        <div class="panel-footer"><div id="sound-control"><button id="sound-toggle" class="button subtle" type="button" aria-label="Громкость" aria-expanded="false" aria-controls="sound-scale" data-muted="false" title="Громкость: 50%"><span data-sound-icon="on" aria-hidden="true"></span><span data-sound-icon="off" aria-hidden="true"></span><span data-sound-icon="close" aria-hidden="true"></span></button><div id="sound-scale" hidden><input id="sound-volume" type="range" min="0" max="100" step="1" value="50" aria-label="Громкость"><output id="sound-value" for="sound-volume">50%</output></div></div><span class="version" id="app-version"><span><span id="version-number" data-rules-version="0.1.161">0.1.163</span><span id="version-channel"></span></span><span id="version-build" data-built-at="2026-11-28T22:33:32.652Z">29.11.2026</span></span></div>
       </aside>
       <div class="arena-column">
         <div id="update-notice" class="update-notice" role="status" hidden>Доступно обновление игры.
@@ -3880,7 +3880,12 @@ function renderTokenBody(appearance, displayTeam = 0) {
 
 function renderTokenEmblem(kind, [x, y, size]) {
   const half = size / 2, units = size * TOKEN_UNIT_SCALE;
-  return tokenArtwork(kind, tokenX(x - half), tokenY(y - half), units, units, 'token-ivory-emblem');
+  const artwork = tokenArtwork(kind, tokenX(x - half), tokenY(y - half), units, units, 'token-ivory-emblem');
+  if (kind !== 'type-attackLamp-ivory') return artwork;
+  // Lift and neutralize the drum's brown bevel while retaining its relief and alpha.
+  const filterId = `ivory-drum-${++tokenMaskSequence}`;
+  const filter = `<defs><filter id="${filterId}" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0.35"/><feComponentTransfer><feFuncR type="gamma" amplitude="1" exponent="0.7" offset="0"/><feFuncG type="gamma" amplitude="1" exponent="0.7" offset="0"/><feFuncB type="gamma" amplitude="1" exponent="0.7" offset="0"/></feComponentTransfer></filter></defs>`;
+  return filter + artwork.replace(' aria-hidden="true"', ` style="--ivory-relief-filter:url(#${filterId})" aria-hidden="true"`);
 }
 
 // Actual glyph ink bounds from the embedded Belwe font, in its 2048 UPM.

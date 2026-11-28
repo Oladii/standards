@@ -686,7 +686,7 @@ to{opacity:1}}
 .token-team-tint{mix-blend-mode:normal}
 .token-team-tint.north{opacity:1}
 .token-art,.token-digit,.token-number{pointer-events:none}
-.token-ivory-emblem{filter:brightness(1.08)}
+.token-ivory-emblem{--ivory-brightness:1.2;filter:var(--ivory-relief-filter,) brightness(var(--ivory-brightness))}
 .piece>.piece-circle,.moving-token>.piece-circle,.death-token>.piece-circle,.lesson-piece>.piece-circle,.preview-ghost>.piece-circle,:is(.piece,.moving-token) .restoring-token>.piece-circle{fill:none;stroke:none;filter:none}
 .piece.north>.piece-circle,.piece.south>.piece-circle,.moving-token.north>.piece-circle,.moving-token.south>.piece-circle,.death-ghost .death-token>.piece-circle{fill:none}
 .piece .piece-icon,.moving-token .piece-icon,.death-token .piece-icon,.lesson-piece .piece-icon,.preview-ghost .piece-icon{fill:none;stroke:#fffdf7;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
