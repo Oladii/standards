@@ -156,9 +156,9 @@ export function renderTokenBody(appearance, displayTeam = 0) {
 function renderTokenEmblem(kind, [x, y, size]) {
   const half = size / 2, units = size * TOKEN_UNIT_SCALE;
   const artwork = tokenArtwork(kind, tokenX(x - half), tokenY(y - half), units, units, 'token-ivory-emblem');
-  if (kind !== 'type-attackLamp-ivory') return artwork;
-  // Lift and neutralize the drum's brown bevel while retaining its relief and alpha.
-  const filterId = `ivory-drum-${++tokenMaskSequence}`;
+  if (kind !== 'type-attackLamp-ivory' && kind !== 'type-horn-ivory') return artwork;
+  // Neutralize the warm drum and horn relief consistently for both team colors.
+  const filterId = `ivory-relief-${++tokenMaskSequence}`;
   const filter = `<defs><filter id="${filterId}" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0.35"/><feComponentTransfer><feFuncR type="gamma" amplitude="1" exponent="0.7" offset="0"/><feFuncG type="gamma" amplitude="1" exponent="0.7" offset="0"/><feFuncB type="gamma" amplitude="1" exponent="0.7" offset="0"/></feComponentTransfer></filter></defs>`;
   return filter + artwork.replace(' aria-hidden="true"', ` style="--ivory-relief-filter:url(#${filterId})" aria-hidden="true"`);
 }
