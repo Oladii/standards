@@ -488,7 +488,7 @@ body:not(.mobile-game) .reference-stat-hint{top:calc(100% + 6px);bottom:auto}
 .attack-target-weapon{fill:none;stroke:var(--blue);stroke-width:2.7;stroke-linecap:round;stroke-linejoin:round;opacity:.3;pointer-events:none}
 .attack-target-weapon.south{stroke:var(--rust)}
 .attack-target-fill{fill:var(--blue);stroke:none;opacity:.3;pointer-events:none}
-.attack-target-fill.south{fill:var(--rust)}
+.attack-target-fill.south{fill:#f2b3d4}
 .stat-grid .stat-box .stat-calculation{display:block;font-size:11px;line-height:1.4;margin:3px 0 0;overflow-wrap:anywhere}
 .allied-bonus-list{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:10px}
 .allied-bonus-list li{display:grid;gap:2px}
@@ -676,8 +676,10 @@ to{opacity:1}}
 .incoming-indicator .fatal-mark .skull-head{fill:#795a1e}
 .incoming-indicator .fatal-mark .skull-eye,.incoming-indicator .fatal-mark .skull-nose{fill:#fff1bd}
 .incoming-indicator .fatal-mark .skull-teeth{stroke:#fff1bd}
-/* Approved Figma matrix. The board's existing hex fill, edges and spacing stay intact. */
-#board .cell .tile,.lesson-tile>polygon{fill:var(--tile-default);stroke:#d9d9cb}
+.board-material{stroke-linejoin:round}
+#board .cell .tile{fill:transparent;stroke:transparent}
+#board .cell:where(:focus-visible,body[data-keys] :focus) .tile{fill:var(--tile-default)}
+.lesson-tile>polygon{fill:var(--tile-default);stroke:#d9d9cb}
 #board .cell.reachable .tile,#board .cell.movement-range .tile{fill:#e1e5cc;stroke:#b8bea3;stroke-width:1.3}
 #board .cell.selected .tile{fill:#e1e5cc;stroke:#b8bea3;stroke-width:1.3}
 #board .cell.move-destination .tile{fill:#c3c9ac;stroke:#a6b58b;stroke-width:1.3}

@@ -120,9 +120,9 @@ export async function mobilePage(web, { preview = false } = {}) {
   page = between(page, '  const turnStatus = finished || reviewingTurn', '\n}\nfunction renderUpdateNotice()', '  return result;');
   change('  renderGameResult(state);', '  const result = renderGameResult(state);');
   change('  renderOnlineRoom();\n  save();', '  renderOnlineRoom();\n  renderMobileTurn(state, result);\n  syncMobileBoard();\n  save();');
-  change("$('#board').setAttribute('viewBox', `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);", `// Fit the outer hexes to the mobile frame with its narrower field and 1 px top inset.
+  change("$('#board').setAttribute('viewBox', `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);", `// Fit the board to the mobile frame, including the metal rim.
   const mobilePadX = (maxX - minX) * .01177;
-  const mobileTop = minY + (config.geometry === 'hex' ? 6.3 : 10);
+  const mobileTop = minY + (config.geometry === 'hex' ? 5 : 8.5);
   $('#board').setAttribute('viewBox', \`\${minX - mobilePadX} \${mobileTop} \${maxX - minX + 2 * mobilePadX} \${maxY - mobileTop}\`);`);
   // An existing bot match can continue on a phone. Keep native same-device saves
   // intact when starting a separate mobile match.

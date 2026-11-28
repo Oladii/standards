@@ -10,6 +10,70 @@ export const hexGridPolygon = point => Array.from({ length: 6 }, (_, i) => {
   const angle = (60 * i - 30) * Math.PI / 180;
   return `${point.x + 32 * Math.cos(angle)},${point.y + 32 * Math.sin(angle)}`;
 }).join(' ');
+
+export function boardMaterialPaths(points, geometry) {
+  const hex = geometry === 'hex';
+  const unitX = hex ? Math.sqrt(3) * 16.5 : 29.5;
+  const unitY = hex ? 16.5 : 29.5;
+  const corners = hex ? [[1, -1], [1, 1], [0, 2], [-1, 1], [-1, -1], [0, -2]]
+    : [[1, -1], [1, 1], [-1, 1], [-1, -1]];
+  const boundary = new Map();
+  const seams = [];
+  const tilePolygons = [];
+  const svgPoint = vertex => {
+    const [x, y] = vertex.split(',').map(Number);
+    return `${(x * unitX).toFixed(3)},${(y * unitY).toFixed(3)}`;
+  };
+
+  // Tile highlights and the engraved lines share identical vertices.
+  for (const point of points) {
+    const x = Math.round(point.x / unitX), y = Math.round(point.y / unitY);
+    const cellCorners = corners.map(([dx, dy]) => `${x + dx},${y + dy}`);
+    tilePolygons.push(cellCorners.map(svgPoint).join(' '));
+    for (let i = 0; i < cellCorners.length; i++) {
+      const from = cellCorners[i], to = cellCorners[(i + 1) % cellCorners.length];
+      if (boundary.delete(`${to}/${from}`)) seams.push(`M${svgPoint(from)}L${svgPoint(to)}`);
+      else boundary.set(`${from}/${to}`, [from, to]);
+    }
+  }
+
+  const nextVertex = new Map(boundary.values());
+  const start = nextVertex.keys().next().value;
+  if (start === undefined) return { outline: '', grid: '', tilePolygons };
+  const outline = [];
+  let vertex = start;
+  do {
+    outline.push(svgPoint(vertex));
+    vertex = nextVertex.get(vertex);
+  } while (vertex !== start);
+  return { outline: `M${outline.join('L')}Z`, grid: seams.join(''), tilePolygons };
+}
+
+const BOARD_IVORY_GRAIN = './board-ivory.webp';
+
+export function boardMaterialMarkup({ outline, grid }) {
+  return `<g class="board-material" aria-hidden="true" pointer-events="none">
+    <defs>
+      <path id="board-material-outline" d="${outline}"/>
+      <linearGradient id="board-ivory" x1="0%" y1="0%" x2="92%" y2="100%">
+        <stop stop-color="#faf6eb"/><stop offset=".48" stop-color="#f6efdf"/>
+        <stop offset=".83" stop-color="#f8f2e5"/><stop offset="1" stop-color="#f9f3e6"/>
+      </linearGradient>
+      <pattern id="board-ivory-grain" width="180" height="180" patternUnits="userSpaceOnUse" patternTransform="rotate(-16)">
+        <image href="${BOARD_IVORY_GRAIN}" width="180" height="180"/>
+      </pattern>
+      <linearGradient id="board-metal" x1="9%" y1="0%" x2="81%" y2="100%">
+        <stop stop-color="#c4c4c4"/><stop offset=".27" stop-color="#d3d3d3"/>
+        <stop offset=".56" stop-color="#bbbbbb"/><stop offset=".76" stop-color="#c8c8c8"/>
+        <stop offset="1" stop-color="#a8a8a8"/>
+      </linearGradient>
+    </defs>
+    <use href="#board-material-outline" fill="url(#board-ivory)"/>
+    <use href="#board-material-outline" fill="url(#board-ivory-grain)" stroke="url(#board-metal)" stroke-width="1.4"/>
+    <path d="${grid}" fill="none" stroke="#b9ac94" stroke-opacity=".67" stroke-width="1"/>
+  </g>`;
+}
+
 export const AURA_COLORS = { attack: '#c96060', defense: '#5d89bd', combined: '#9770be', move: '#70935e', horn: '#9770be' };
 export function auraKind(source, config) {
   if (source.type === 'horn') return 'horn';

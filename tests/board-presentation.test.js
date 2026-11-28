@@ -6,7 +6,7 @@ import vm from 'node:vm';
 import { PREVIOUS_FORMATION_CONFIG as DEFAULT_CONFIG } from '../dist/rules.js';
 import { analyze, inspectCell, resolve, isLethalDamage, move, effective, key, movementPath, cells } from '../dist/engine.js';
 import { renderTokenBody, renderTokenNumber, tokenArtwork } from '../dist/token-presentation.js';
-import { hexGridPoint, hexGridPolygon, ATTACK_TEAM_COLORS, damageArrowMarkers, durabilityDisplay, renderUnitBadges, attackCellsFor, unitStatParts, alliedBonusDetails, unitAppearance, renderMovingToken, renderDeathEffects, attackMarkerRotation, skullShape, attackReachPresentation } from '../dist/board-presentation.js';
+import { hexGridPoint, hexGridPolygon, boardMaterialPaths, boardMaterialMarkup, ATTACK_TEAM_COLORS, damageArrowMarkers, durabilityDisplay, renderUnitBadges, attackCellsFor, unitStatParts, alliedBonusDetails, unitAppearance, renderMovingToken, renderDeathEffects, attackMarkerRotation, skullShape, attackReachPresentation } from '../dist/board-presentation.js';
 import { LABELS } from '../dist/rules.js';
 const piece = (id, type, team, q, r) => ({id, type, team, q, r});
 const position = pieces => ({pieces, turn:0, ply:0, winner:null});
@@ -119,16 +119,62 @@ test('a promoted shield gets veteran armor and keeps it after retreat, during mo
 });
 
 const appSource = fs.readFileSync(new URL('../dist/app.js', import.meta.url), 'utf8');
+test('the metal rim follows the whole grid perimeter at each size and orientation', () => {
+  const grids = [{ geometry: 'square', size: 6 }, { geometry: 'square', size: 12 }];
+  for (let size = 3; size <= 6; size++) {
+    for (let hexSideExtension = -1; hexSideExtension <= 5; hexSideExtension++) {
+      grids.push({ geometry: 'hex', size, hexSideExtension });
+    }
+  }
+  for (const grid of grids) for (const orientation of [1, -1]) {
+    const hex = grid.geometry === 'hex';
+    const points = cells(grid).map(cell => hex ? hexGridPoint(cell) : { x: cell.q * 59, y: cell.r * 59 });
+    const material = boardMaterialPaths(points.map(({ x, y }) => ({ x: x * orientation, y: y * orientation })), grid.geometry);
+    const outline = material.outline.slice(1, -1).split('L');
+    assert.equal(new Set(outline).size, outline.length);
+    const boundary = outline.map((vertex, index) => [vertex, outline[(index + 1) % outline.length]]);
+    const seams = material.grid.slice(1).split('M').map(edge => edge.split('L'));
+    const edges = [...boundary, ...seams];
+    const vertices = new Set(edges.flat());
+    const engravedEdges = new Set(edges.map(edge => edge.toSorted().join('L')));
+    assert.equal(engravedEdges.size, edges.length);
+    const highlightEdges = new Set(material.tilePolygons.flatMap(polygon => {
+      const corners = polygon.split(' ');
+      return corners.map((corner, index) => [corner, corners[(index + 1) % corners.length]].sort().join('L'));
+    }));
+    assert.equal(material.tilePolygons.length, points.length);
+    assert.deepEqual(highlightEdges, engravedEdges);
+    assert.equal(edges.length, vertices.size + points.length - 1, 'the grid retains every playable cell');
+    assert.equal(boundary.length + 2 * seams.length, points.length * (hex ? 6 : 4));
+    const area = boundary.reduce((sum, [from, to]) => {
+      const [x1, y1] = from.split(',').map(Number), [x2, y2] = to.split(',').map(Number);
+      return sum + x1 * y2 - x2 * y1;
+    }, 0) / 2;
+    const cellArea = hex ? 3 * Math.sqrt(3) * 33 ** 2 / 2 : 59 ** 2;
+    assert.ok(Math.abs(area - points.length * cellArea) < 2, JSON.stringify(grid));
+  }
+});
+
 test('all terrain paints before tokens, with clickable accessible cells under the foreground', () => {
   const config = structuredClone(DEFAULT_CONFIG), state = position([piece('s','shield',0,0,0),piece('a','archer',1,0,1)]);
   const svg = { contains: () => false, setAttribute() {}, innerHTML: '' }, legend = {};
   const context = vm.createContext({ config, playMode: 'local', visibleState:()=>state, cells, key, available:[], selected:null, boardFocus:null, fieldView:'', report:analyze(state,config),
-    hexGridPoint, hexGridPolygon, ATTACK_TEAM_COLORS, damageArrowMarkers, ICON_PATHS:{}, unitAppearance, TEAM_NAMES:['Синие','Красные'], LABELS, shieldCanRetreat:()=>false, archerHasEdgeBonus:()=>false, unitBadges:renderUnitBadges, renderTokenBody,
+    hexGridPoint, hexGridPolygon, boardMaterialPaths, boardMaterialMarkup, ATTACK_TEAM_COLORS, damageArrowMarkers, ICON_PATHS:{}, unitAppearance, TEAM_NAMES:['Синие','Красные'], LABELS, shieldCanRetreat:()=>false, archerHasEdgeBonus:()=>false, unitBadges:renderUnitBadges, renderTokenBody,
     combat:null,movement:null,currentDeaths:[],renderDeathEffects,hintTrace:()=>'',lastMoveTrace:()=>'',movingTokenMarkup:()=>'',editor:false,document:{activeElement:null},$:selector=>selector==='#board'?svg:legend });
   for (const name of ['point','polygon']) vm.runInContext(appSource.split('\n').find(line=>line.startsWith(`function ${name}(`)),context);
   vm.runInContext(appSource.slice(appSource.indexOf('function boardMarkup('),appSource.indexOf('function paintAuras(')),context);
   context.boardMarkup();
   const html=svg.innerHTML;
+  assert.match(html, /class="board-material" aria-hidden="true" pointer-events="none"/);
+  const rim = html.match(/<use href="#board-material-outline"[^>]*url\(#board-metal\)[^>]*\/>/g) ?? [];
+  assert.equal(rim.length, 1);
+  assert.match(rim[0], /stroke="url\(#board-metal\)" stroke-width="1\.4"/);
+  assert.doesNotMatch(rim[0], /transform=/);
+  const origin = hexGridPoint({ q: 0, r: 0 });
+  const [originTile] = boardMaterialPaths([origin], 'hex').tilePolygons;
+  assert.ok(html.includes(`<polygon class="tile" points="${originTile}" pointer-events="none"/>`));
+  assert.ok(html.includes(`<polygon class="tile-hit" points="${hexGridPolygon(origin)}"`));
+  assert.ok(html.indexOf('class="board-material"') < html.indexOf('class="tile"'));
   assert.ok(html.lastIndexOf('class="tile"') < html.indexOf('data-piece-id='));
   assert.ok(html.indexOf('id="aura-circles"') < html.indexOf('id="board-pieces"'));
   assert.equal((html.match(/data-piece-id=/g)||[]).length,state.pieces.length);

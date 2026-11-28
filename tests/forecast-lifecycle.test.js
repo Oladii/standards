@@ -28,6 +28,7 @@ function setup() {
     $: node, gameAudio: { hover() {} }, document: { activeElement: cell, querySelectorAll: () => [] },
     visibleState: () => state, isBotTurn: () => false, paintAuras() {}, paintAttackReach() {}, renderInspector() {},
     point: p => ({ x: p.q * 57, y: p.r * 49.5 }), polygon: () => '',
+    boardMaterialPaths: points => ({ tilePolygons: points.map(() => '') }), boardMaterialMarkup: () => '',
     unitAppearance: () => ({}), renderTokenBody: () => '', unitBadges: () => '', renderDeathEffects: () => '', hintTrace: () => '', lastMoveTrace: () => '', movingTokenMarkup: () => '' });
   for (const name of ['inspectionContext', 'highlightSources', 'boardMarkup', 'hoverCell', 'clearHover']) vm.runInContext(declaration(name), context);
   return { context, layer: node('#attack-lines'), cell, node };
