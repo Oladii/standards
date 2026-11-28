@@ -2,7 +2,7 @@ import { BrowserAnalytics } from './browser-analytics.js';
 import { explainHint, createHintVoice } from './hint.js';
 import { boardNavigationTarget } from './board-navigation.js';
 import { renderTokenBody, HORN_ICON_PATH, COMMANDER_ICON_PATH } from './token-presentation.js';
-import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance, upgradeSelectedBalancePreset } from './rules.js';
+import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance, upgradeSelectedBalancePreset } from './rules.js';
 import { consumeNewGameRefresh, refreshNewGamePage, hasNewerGameVersion, needsNewGame, latestGameVersion } from './new-game-refresh.js';
 import { clone, key, cells, validateConfig, validateState, createGame, analyze, inspectCell, effective, reachable, movementArea, movementPath, shieldCanRetreat, archerHasEdgeBonus, move, pass, resolve } from './engine.js';
 import { BotRunner, DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, readBotDifficulty } from './bot-client.js';
@@ -65,7 +65,7 @@ const CURRENT_RULES_VERSION = $('#version-number').dataset.rulesVersion;
 $('#version-channel').textContent = location.protocol === 'file:' || ['localhost', '127.0.0.1', '[::1]', '::1'].includes(location.hostname) ? ' · Локально' : '';
 const archiveEndpoint = $('meta[name="game-archive-endpoint"]')?.content || '';
 const archiveIsSite = location.origin === 'https://oladii.github.io' && (location.pathname.startsWith('/standards/') || location.pathname.startsWith('/GameOfThrows/'));
-const START_GAME_CONFIG = archiveIsSite ? DEFAULT_CONFIG : WIDE_PLAYTEST_CONFIG;
+const START_GAME_CONFIG = DEFAULT_CONFIG;
 const archiveRecorder = new GameRecorder({
   endpoint: archiveEndpoint, enabled: archiveIsSite && Boolean(archiveEndpoint),
   app: { version: CURRENT_GAME_VERSION, build: $('#version-build').dataset.builtAt, channel: archiveIsSite ? 'site' : 'local' }
@@ -232,7 +232,7 @@ function formatGameMessage(message) {
 function toast(message) { $('#toast').textContent = formatGameMessage(message); $('#toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').hidden = true, 4500); }
 function currentSnapshot() { return clone({ config, state, log, positionKind, gameVersion }); }
 function checkpoint(actor = 'other', action = null) { history.push({ ...currentSnapshot(), actor, action }); }
-function currentStartPreferences() { return readStartPreferences({ firstMove, playMode, humanTeam, botDifficulty, explicit: startPreferences?.explicit, defaults: startPreferences?.defaults, positionKind, customSetup: positionKind === 'custom' ? { config, state } : null }); }
+function currentStartPreferences() { return readStartPreferences({ firstMove, playMode, humanTeam, botDifficulty, explicit: startPreferences?.explicit, defaults: startPreferences?.defaults, positionKind, boardSize: positionKind === 'default' ? boardSizeForConfig(config) : startPreferences?.boardSize, customSetup: positionKind === 'custom' ? { config, state } : null }); }
 function save() {
   if (playMode === 'online') return true;
   try {
@@ -275,6 +275,7 @@ function readStartPreferences(value) {
   const preferences = {
     playMode: input.playMode === 'local' ? 'local' : 'bot',
     ...resolveStartChoices(input),
+    boardSize: ['large', 'small'].includes(input.boardSize) ? input.boardSize : 'standard',
     positionKind: 'default', customSetup: null
   };
   if (input.positionKind === 'custom' && input.customSetup) {
@@ -286,6 +287,10 @@ function readStartPreferences(value) {
     } catch { /* Invalid custom data must not discard the other preferences. */ }
   }
   return preferences;
+}
+function boardSizeForConfig(config) {
+  const extension = config.hexSideExtension ?? 0;
+  return extension < 0 ? 'small' : extension > 0 ? 'large' : 'standard';
 }
 function rememberStartChoice(key, value) {
   const preferences = currentStartPreferences();
@@ -331,10 +336,11 @@ try {
     }
     // Migrate existing choices, but never mistake an unfinished battle for a
     // reusable custom starting position. Running games keep their own settings.
-    startPreferences = readStartPreferences(saved.startPreferences ?? {
+    const savedPreferences = saved.startPreferences ?? {
       firstMove, playMode, humanTeam, botDifficulty,
       ...(gamePhase === 'setup' ? { positionKind, customSetup: { config, state } } : {})
-    });
+    };
+    startPreferences = readStartPreferences({ boardSize: boardSizeForConfig(config), ...savedPreferences });
     if (gamePhase === 'setup') ({ firstMove, humanTeam, botDifficulty } = startPreferences);
   }
 } catch {
@@ -348,15 +354,16 @@ function startLocalOnArrival() {
   if (previousGame) returnToGame();
   else if (positionKind === 'default') startGame();
 }
-function resetNewGameDefaults() {
-  config = validateConfig(upgradeSelectedBalancePreset(START_GAME_CONFIG)); state = createGame(config);
+function resetNewGameDefaults(boardSize = startPreferences?.boardSize) {
+  const preset = boardSize === 'large' ? WIDE_PLAYTEST_CONFIG : boardSize === 'small' ? SMALL_PLAYTEST_CONFIG : START_GAME_CONFIG;
+  config = validateConfig(upgradeSelectedBalancePreset(preset)); state = createGame(config);
   gameVersion = CURRENT_GAME_VERSION;
   positionKind = 'default'; history = []; log = []; lastTurn = null; selected = null;
 }
 function applyStartPreferences() {
   const preferences = readStartPreferences(startPreferences ?? { firstMove, playMode, humanTeam, botDifficulty });
   ({ firstMove, playMode, humanTeam, botDifficulty } = preferences);
-  resetNewGameDefaults();
+  resetNewGameDefaults(preferences.boardSize);
   if (preferences.positionKind === 'custom') {
     config = clone(preferences.customSetup.config); state = clone(preferences.customSetup.state); positionKind = 'custom';
   }
@@ -911,7 +918,7 @@ async function checkGameVersion() {
   } finally { versionCheckPending = false; }
 }
 function renderStartSettings() {
-  for (const id of ['first-move', 'play-mode', 'human-side', 'bot-difficulty', 'position-kind']) $('#' + id).disabled = refreshingNewGame;
+  for (const id of ['first-move', 'play-mode', 'human-side', 'bot-difficulty', 'position-kind', 'board-size']) $('#' + id).disabled = refreshingNewGame;
   $('#first-move').value = firstMove;
   const choosingOnline = $('#play-mode').dataset.online === 'true' && playMode !== 'online';
   $('#start-game').disabled = refreshingNewGame;
@@ -924,6 +931,9 @@ function renderStartSettings() {
   $('#bot-difficulty').disabled ||= !botOptions;
   $('#first-move').disabled ||= choosingOnline;
   $('.first-move-field').hidden = mobile && choosingOnline;
+  $('.board-size-field').hidden = choosingOnline;
+  $('#board-size').value = positionKind === 'default' ? boardSizeForConfig(config) : startPreferences?.boardSize ?? 'standard';
+  $('#board-size').disabled ||= positionKind === 'custom';
   $('.position-field').hidden = $('.custom-game-actions').hidden = !mobile || choosingOnline;
   $('#settings-open').disabled = gamePhase !== 'setup' || positionKind !== 'custom' || editor || refreshingNewGame;
   $('#settings-open').hidden = positionKind !== 'custom';
@@ -1166,11 +1176,15 @@ $('#first-move').addEventListener('change', event => { if (gamePhase !== 'setup'
 $('#play-mode').addEventListener('change', event => { if (playMode === 'online' || gamePhase !== 'setup') return; if ($('#play-mode').dataset) $('#play-mode').dataset.online = String(event.target.value === 'online'); if (event.target.value === 'online') { render(); return; } resetBotContext(false); playMode = event.target.value; selected = null; render(); });
 $('#human-side').addEventListener('change', event => { if (gamePhase !== 'setup') return; resetBotContext(false); humanTeam = Number(event.target.value); rememberStartChoice('humanTeam', humanTeam); selected = null; render(); });
 $('#bot-difficulty').addEventListener('change', event => { if (gamePhase !== 'setup') return; resetBotContext(false); botDifficulty = readBotDifficulty(event.target.value); rememberStartChoice('botDifficulty', botDifficulty); render(); });
+$('#board-size').addEventListener('change', event => {
+  if (gamePhase !== 'setup' || playMode === 'online' || positionKind !== 'default' || editor || refreshingNewGame) return;
+  resetBotContext(); resetNewGameDefaults(event.target.value); render();
+});
 $('#position-kind').addEventListener('change', event => {
   if (playMode === 'online' || gamePhase !== 'setup' || editor) return;
   try {
     const kind = event.target.value;
-    if (kind === 'default') { const defaults = clone(START_GAME_CONFIG), next = createGame(defaults); resetBotContext(); config = defaults; state = next; history = []; log = []; selected = null; }
+    if (kind === 'default') { resetBotContext(); resetNewGameDefaults(); }
     positionKind = kind; render();
   } catch (error) { render(); toast(error.message); }
 });

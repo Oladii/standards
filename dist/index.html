@@ -153,7 +153,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <p class="muted tiny">Нажми на фигуру и пустую клетку, чтобы переставить её. Палитра добавляет фигуры, ластик удаляет. «Рассчитать» проверяет бой один раз.</p>
           <button id="editor-done" class="button primary full">Готово</button>
         </div>
-        <div class="panel-footer"><div id="sound-control"><button id="sound-toggle" class="button subtle" type="button" aria-label="Громкость" aria-expanded="false" aria-controls="sound-scale" data-muted="false" title="Громкость: 50%"><span data-sound-icon="on" aria-hidden="true"></span><span data-sound-icon="off" aria-hidden="true"></span><span data-sound-icon="close" aria-hidden="true"></span></button><div id="sound-scale" hidden><input id="sound-volume" type="range" min="0" max="100" step="1" value="50" aria-label="Громкость"><output id="sound-value" for="sound-volume">50%</output></div></div><span class="version" id="app-version"><span><span id="version-number" data-rules-version="0.1.60">0.1.157</span><span id="version-channel"></span></span><span id="version-build" data-built-at="2026-11-27T23:32:43.181Z">28.11.2026, 02:32:43</span></span></div>
+        <div class="panel-footer"><div id="sound-control"><button id="sound-toggle" class="button subtle" type="button" aria-label="Громкость" aria-expanded="false" aria-controls="sound-scale" data-muted="false" title="Громкость: 50%"><span data-sound-icon="on" aria-hidden="true"></span><span data-sound-icon="off" aria-hidden="true"></span><span data-sound-icon="close" aria-hidden="true"></span></button><div id="sound-scale" hidden><input id="sound-volume" type="range" min="0" max="100" step="1" value="50" aria-label="Громкость"><output id="sound-value" for="sound-volume">50%</output></div></div><span class="version" id="app-version"><span><span id="version-number" data-rules-version="0.1.60">0.1.157</span><span id="version-channel"></span></span><span id="version-build" data-built-at="2026-11-28T00:12:03.227Z">28.11.2026, 03:12:03</span></span></div>
       </aside>
       <div class="arena-column">
         <div id="update-notice" class="update-notice" role="status" hidden>Доступно обновление игры. Обнови вкладку, чтобы применить его</div>
@@ -178,11 +178,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
     <div id="start-settings" class="start-settings">
       <div class="start-fields">
         <div class="play-mode-field"><label class="field-label" for="play-mode">Режим игры</label><select id="play-mode"><option value="local">Вдвоём на одном экране</option><option value="bot">Против бота</option><option value="online">Вдвоём по ссылке</option></select></div>
-        <div class="first-move-field"><label class="field-label" for="first-move">Первый ход</label><select id="first-move"><option value="north">Синие</option><option value="south">Красные</option><option value="random">Случайно</option></select></div>
         <div id="human-side-field" hidden>
-          <div><label class="field-label" for="human-side">Твоя сторона</label><select id="human-side"><option value="0">Синие</option><option value="1">Красные</option></select></div>
           <div><label class="field-label" for="bot-difficulty">Сложность бота</label><select id="bot-difficulty"><option value="training" selected>Неопытный</option><option value="easy">Опытный</option><option value="hard">Воевода</option></select></div>
+          <div><label class="field-label" for="human-side">Твоя сторона</label><select id="human-side"><option value="0">Синие</option><option value="1">Красные</option></select></div>
         </div>
+        <div class="first-move-field"><label class="field-label" for="first-move">Первый ход</label><select id="first-move"><option value="north">Синие</option><option value="south">Красные</option><option value="random">Случайно</option></select></div>
+        <div class="board-size-field"><label class="field-label" for="board-size">Размер поля</label><select id="board-size"><option value="standard">Стандартное</option><option value="large">Большое</option><option value="small">Маленькое</option></select></div>
         <div class="position-field"><label class="field-label" for="position-kind">Расстановка и правила</label><select id="position-kind"><option value="default">Стандартные</option><option value="custom">Свои</option></select></div>
       </div>
       <div class="custom-game-actions"><button id="configure-position" class="button outline full" disabled hidden>Расставить фигуры</button><button id="settings-open" class="button outline full" type="button" disabled hidden>Параметры боя</button></div>

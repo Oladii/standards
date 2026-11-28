@@ -117,6 +117,12 @@ export const WIDE_PLAYTEST_CONFIG = {
   army: { ...DEFAULT_CONFIG.army, shields: 4, archers: 4, scoutLamps: 2 }
 };
 
+export const SMALL_PLAYTEST_CONFIG = {
+  ...DEFAULT_CONFIG,
+  hexSideExtension: -1,
+  army: { ...DEFAULT_CONFIG.army, shields: 1, scoutLamps: 0 }
+};
+
 // Preserve the previous local preset for historical migrations and regressions.
 export const PREVIOUS_LOCAL_CONFIG = {
   "version": 1,

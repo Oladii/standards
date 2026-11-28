@@ -29,7 +29,7 @@ const initialDeclarations = [
   'let currentDeaths =', 'let movement =', 'let reviewTurn =', 'let roomSession =',
   'let battleIntro =', 'const BATTLE_INTRO_DURATION ='
 ].map(line).join('\n');
-const storageSource = app.slice(app.indexOf('function currentSnapshot()'), app.indexOf('\nfunction resetNewGameDefaults()'));
+const storageSource = app.slice(app.indexOf('function currentSnapshot()'), app.indexOf('\nfunction resetNewGameDefaults('));
 const bootStart = app.lastIndexOf("if (gamePhase === 'playing') archiveRecorder.resume(archiveGameMetadata());");
 assert.ok(bootStart >= 0, 'Missing app boot sequence');
 const bootSource = app.slice(bootStart, app.indexOf('\nglobalThis.window?.gameSelects?.mount();', bootStart));
@@ -100,8 +100,8 @@ for (const [roll, turn] of [[0.1, 0], [0.9, 1]]) {
   test(`an absent save starts a default training game once with random side ${turn}`, () => {
     const ui = boot({ roll });
     assert.equal(ui.read('gamePhase'), 'playing');
-    assert.deepEqual(ui.read('config'), WIDE_PLAYTEST_CONFIG);
-    assert.deepEqual(ui.read('state'), prepareStartPosition(createGame(WIDE_PLAYTEST_CONFIG), WIDE_PLAYTEST_CONFIG, turn));
+    assert.deepEqual(ui.read('config'), DEFAULT_CONFIG);
+    assert.deepEqual(ui.read('state'), prepareStartPosition(createGame(DEFAULT_CONFIG), DEFAULT_CONFIG, turn));
     assert.deepEqual(ui.read('({playMode, humanTeam, firstMove, botDifficulty, editor, positionKind})'), {
       playMode: 'bot', humanTeam: 1, firstMove: 'random', botDifficulty: 'training', editor: false, positionKind: 'default'
     });
@@ -118,7 +118,7 @@ for (const [roll, turn] of [[0.1, 0], [0.9, 1]]) {
     assert.ok(ui.writes.some(write => !write.ready && write.saved.gamePhase === 'playing'));
     assert.equal(ui.saved().gamePhase, 'playing'); assert.equal(ui.saved().state.turn, turn);
     assert.deepEqual(ui.saved().startPreferences, {
-      playMode: 'bot', humanTeam: 1, firstMove: 'random', botDifficulty: 'training', positionKind: 'default', customSetup: null, explicit: {firstMove:false,humanTeam:false,botDifficulty:false}, defaults: DEFAULT_START_CHOICES
+      playMode: 'bot', humanTeam: 1, firstMove: 'random', botDifficulty: 'training', boardSize: 'standard', positionKind: 'default', customSetup: null, explicit: {firstMove:false,humanTeam:false,botDifficulty:false}, defaults: DEFAULT_START_CHOICES
     });
     assert.deepEqual(ui.timers.map(({ delay, ready }) => ({ delay, ready })), [{ delay: 1000, ready: false }]);
     ui.render();
@@ -192,7 +192,7 @@ test('a saved battle resumes its progress, history and choices without preparing
     startPreferences: { playMode: 'local', humanTeam: 1, firstMove: 'south', botDifficulty: 'hard', positionKind: 'default', customSetup: null }
   });
   const ui = boot({ raw: JSON.stringify(saved) });
-  assert.deepEqual(ui.saved(), { ...saved, startPreferences: { ...saved.startPreferences, ...resolveStartChoices(saved.startPreferences) } });
+  assert.deepEqual(ui.saved(), { ...saved, startPreferences: { ...saved.startPreferences, ...resolveStartChoices(saved.startPreferences), boardSize: 'standard' } });
   assert.equal(ui.read('gamePhase'), 'playing'); assert.equal(ui.read('gameVersion'), '0.1.70');
   assert.deepEqual(ui.read('state'), state); assert.deepEqual(ui.read('history'), saved.history);
   assert.deepEqual(ui.read('lastTurn'), saved.lastTurn);
@@ -205,12 +205,21 @@ test('malformed, empty and unavailable storage start a game with defaults', () =
   for (const options of [{ raw: '{invalid' }, { raw: '' }, { storageError: true }]) {
     const ui = boot(options);
     assert.equal(ui.read('gamePhase'), 'playing');
-    assert.deepEqual(ui.read('config'), WIDE_PLAYTEST_CONFIG);
-    assert.deepEqual(ui.read('state'), prepareStartPosition(createGame(WIDE_PLAYTEST_CONFIG), WIDE_PLAYTEST_CONFIG, 0));
+    assert.deepEqual(ui.read('config'), DEFAULT_CONFIG);
+    assert.deepEqual(ui.read('state'), prepareStartPosition(createGame(DEFAULT_CONFIG), DEFAULT_CONFIG, 0));
     assert.equal(ui.rolls(), 1); assert.equal(ui.starts.length, 1); assert.equal(ui.resumes.length, 0);
     assert.equal(ui.saved().gamePhase, 'playing');
     assert.equal(ui.nodes.get('#start-setup').hidden, true);
   }
+});
+
+test('older large-field saves retain their board and default to large for the next game', () => {
+  const config = WIDE_PLAYTEST_CONFIG;
+  const state = { ...createGame(config), ply: 3 };
+  const saved = savedSetup({ config, state, gamePhase: 'playing' });
+  const ui = boot({ raw: JSON.stringify(saved) });
+  assert.deepEqual(ui.read('state'), state);
+  assert.equal(ui.saved().startPreferences.boardSize, 'large');
 });
 
 test('a first visit through an invitation does not start an unrelated solo match', () => {

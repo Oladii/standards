@@ -34,7 +34,7 @@ function setup() {
     recentBotHistory: () => [], botFailures: 0, botRunner: { run(value) { request = value; } },
     render() { context.save(); }, currentSnapshot: () => clone({ config: context.config, state: context.state, log: context.log, positionKind: context.positionKind, gameVersion: context.gameVersion }) });
   vm.runInContext(app.match(/^let botDifficulty = .*$/m)[0], context);
-  for (const name of ['cancelStartRefresh', 'dismissDialog', 'rememberStartChoice', 'readStartPreferences', 'currentStartPreferences', 'applyStartPreferences', 'save', 'archiveGameMetadata', 'readPreviousGame', 'resetNewGameDefaults', 'openNewGame', 'returnToGame', 'startBot', 'startingTeam', 'startGame']) vm.runInContext(declaration(name), context);
+  for (const name of ['cancelStartRefresh', 'dismissDialog', 'rememberStartChoice', 'readStartPreferences', 'boardSizeForConfig', 'currentStartPreferences', 'applyStartPreferences', 'save', 'archiveGameMetadata', 'readPreviousGame', 'resetNewGameDefaults', 'openNewGame', 'returnToGame', 'startBot', 'startingTeam', 'startGame']) vm.runInContext(declaration(name), context);
   for (const id of ['bot-difficulty', 'first-move', 'play-mode', 'human-side']) vm.runInContext(app.split('\n').find(line => line.startsWith(`$('#${id}').addEventListener`)), context);
   return { context, run: code => vm.runInContext(code, context), saved: () => saved, request: () => request,
     change: value => handler({ target: { value } }), changePreference: (id, value) => handlers.get(id)({ target: { value } }) };
@@ -85,7 +85,7 @@ test('all start selections survive cancel, serialization and the next new game w
   await ui.run('openNewGame()');
   ui.changePreference('first-move', 'north'); ui.changePreference('human-side', '0');
   ui.changePreference('play-mode', 'local'); ui.change('training');
-  assert.deepEqual(ui.saved().startPreferences, { firstMove: 'north', playMode: 'local', humanTeam: 0, botDifficulty: 'training', positionKind: 'default', customSetup: null, explicit: {firstMove:true,humanTeam:true,botDifficulty:true}, defaults: DEFAULT_START_CHOICES });
+  assert.deepEqual(ui.saved().startPreferences, { firstMove: 'north', playMode: 'local', humanTeam: 0, botDifficulty: 'training', boardSize: 'standard', positionKind: 'default', customSetup: null, explicit: {firstMove:true,humanTeam:true,botDifficulty:true}, defaults: DEFAULT_START_CHOICES });
   ui.run('returnToGame()');
   assert.equal(ui.run('botDifficulty'), 'hard'); assert.equal(ui.context.playMode, 'bot');
   assert.equal(ui.context.humanTeam, 1); assert.equal(ui.context.firstMove, 'south');
@@ -117,9 +117,9 @@ test('custom setup remembers the original formation and rules, never the later b
 test('invalid remembered values fall back safely without discarding other valid selections', () => {
   const ui = setup();
   const defaults = ui.run("readStartPreferences({ playMode: 'invalid', humanTeam: 4, firstMove: 'none', botDifficulty: 'constructor' })");
-  assert.deepEqual(clone(defaults), { playMode: 'bot', humanTeam: 1, firstMove: 'random', botDifficulty: 'training', positionKind: 'default', customSetup: null, explicit: {firstMove:false,humanTeam:false,botDifficulty:false}, defaults: DEFAULT_START_CHOICES });
+  assert.deepEqual(clone(defaults), { playMode: 'bot', humanTeam: 1, firstMove: 'random', botDifficulty: 'training', boardSize: 'standard', positionKind: 'default', customSetup: null, explicit: {firstMove:false,humanTeam:false,botDifficulty:false}, defaults: DEFAULT_START_CHOICES });
   const custom = ui.run("readStartPreferences({ playMode: 'local', humanTeam: 0, firstMove: 'south', botDifficulty: 'hard', positionKind: 'custom', customSetup: {config: {}, state: {pieces: [{id: 'bad'}]}} })");
-  assert.deepEqual(clone(custom), { playMode: 'local', humanTeam: 0, firstMove: 'south', botDifficulty: 'hard', positionKind: 'default', customSetup: null, explicit: {firstMove:true,humanTeam:true,botDifficulty:true}, defaults: DEFAULT_START_CHOICES });
+  assert.deepEqual(clone(custom), { playMode: 'local', humanTeam: 0, firstMove: 'south', botDifficulty: 'hard', boardSize: 'standard', positionKind: 'default', customSetup: null, explicit: {firstMove:true,humanTeam:true,botDifficulty:true}, defaults: DEFAULT_START_CHOICES });
 });
 
 test('all three names appear in setup and the active game caption', () => {

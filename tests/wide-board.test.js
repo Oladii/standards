@@ -2,12 +2,29 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, cells, createGame, move, reachable, validateState } from '../dist/engine.js';
 import { alliedBonusDetails } from '../dist/board-presentation.js';
-import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG } from '../dist/rules.js';
+import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG } from '../dist/rules.js';
 import { classifyPosition, prepareStartPosition } from '../dist/start-position.js';
 
 const config = WIDE_PLAYTEST_CONFIG;
 const board = cells(config);
 const standard = createGame(DEFAULT_CONFIG);
+
+test('small field trims both sides and deploys the compact formation on the same front rows', () => {
+  const smallBoard = cells(SMALL_PLAYTEST_CONFIG), original = cells(DEFAULT_CONFIG);
+  for (let r = -DEFAULT_CONFIG.size; r <= DEFAULT_CONFIG.size; r++) {
+    assert.deepEqual(smallBoard.filter(cell => cell.r === r), original.filter(cell => cell.r === r).slice(1, -1));
+  }
+  assert.equal(smallBoard.length, 69);
+  const state = createGame(SMALL_PLAYTEST_CONFIG);
+  assert.deepEqual(validateState(state, SMALL_PLAYTEST_CONFIG), state);
+  const red = state.pieces.filter(piece => piece.team === 1);
+  const row = r => red.filter(piece => piece.r === r).sort((a, b) => a.q - b.q).map(({ q, type }) => [q, type]);
+  assert.deepEqual(row(2), [[-2,'shield'],[-1,'shield'],[0,'shield']]);
+  assert.deepEqual(row(3), [[-3,'archer'],[-2,'archer'],[-1,'archer'],[0,'archer']]);
+  assert.deepEqual(row(4), [[-3,'attackLamp'],[-2,'defenseLamp'],[-1,'horn']]);
+  for (const piece of red) assert.ok(state.pieces.some(blue => blue.team === 0 && blue.type === piece.type && blue.q === -piece.q && blue.r === -piece.r));
+  assert.equal(state.pieces.length, 20);
+});
 
 test('each row loses two hexes per side from the 21-hex board', () => {
   const widerBoard = cells({ ...config, hexSideExtension: 5 });

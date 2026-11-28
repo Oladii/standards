@@ -1,4 +1,4 @@
-import { TYPES, DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, PREVIOUS_SCOUT_CONFIG } from './rules.js';
+import { TYPES, DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_SCOUT_CONFIG } from './rules.js';
 export const clone = value => JSON.parse(JSON.stringify(value));
 export const key = (q, r) => `${q},${r}`;
 const HEX_DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
@@ -40,7 +40,7 @@ export function validateConfig(input) {
   if (!config || !['hex', 'square'].includes(config.geometry)) throw new Error('Неизвестный тип поля');
   const number = (n, min, max, label) => { if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${label}: нужно целое число от ${min} до ${max}`); };
   number(config.size, config.geometry === 'hex' ? 3 : 6, config.geometry === 'hex' ? 6 : 12, 'Размер поля');
-  if (config.hexSideExtension !== undefined) number(config.hexSideExtension, 0, config.geometry === 'hex' ? 5 : 0, 'Размер поля');
+  if (config.hexSideExtension !== undefined) number(config.hexSideExtension, config.geometry === 'hex' ? -1 : 0, config.geometry === 'hex' ? 5 : 0, 'Размер поля');
   if (config.nonStackingSupportAuras !== undefined && typeof config.nonStackingSupportAuras !== 'boolean') throw new Error('Неполные настройки');
   if (config.archerEdgeDamageBonus !== undefined) number(config.archerEdgeDamageBonus, 0, 20, 'Усиление лукаря за край');
   config.auraDefenseCap ??= -1;
@@ -132,19 +132,18 @@ export function lineBetween(a, b, config) {
 }
 export function isRay(a, b, config) {
   const dq = b.q - a.q, dr = b.r - a.r;
-  return directions(config).some(([q, r]) => q === 0 ? dq === 0 && dr * r > 0 : r === 0 ? dr === 0 && dq * q > 0 : dq / q === dr / r && dq / q > 0);
+  if (dq === 0 && dr === 0) return false;
+  if (dq === 0 || dr === 0) return true;
+  return config.geometry === 'hex' ? dq === -dr : config.experiments.squareDiagonals && Math.abs(dq) === Math.abs(dr);
 }
-function blocked(a, b, state, config, aura = false, occupied) {
-  if (aura && config.experiments.aurasThroughShields) return false;
+function auraBlocked(a, b, state, config, occupied) {
+  if (config.experiments.aurasThroughShields) return false;
   const line = lineBetween(a, b, config);
   if (line.length <= 2) return false;
   occupied ??= new Map(state.pieces.map(p => [key(p.q, p.r), p]));
   for (let i = 1; i < line.length - 1; i++) {
     const c = line[i];
-    const p = occupied.get(key(c.q, c.r));
-    if (!p) continue;
-    if (aura ? p.type === 'shield' : p.team !== a.team && p.type === 'shield' && (a.type !== 'attackLamp' || config.experiments.lampShieldBlocking)) return true;
-    if (!aura && p.team === a.team && !config.experiments.allyShotsPass) return true;
+    if (occupied.get(key(c.q, c.r))?.type === 'shield') return true;
   }
   return false;
 }
@@ -154,7 +153,7 @@ export function auraReaches(source, target, state, config, occupied) {
   const radius = shieldCanRetreat(source, config) ? alliedPromotionStats(config).aura : config.stats[source.type].aura;
   const separation = distance(source, target, config);
   const areaAura = SUPPORT_TYPES.includes(source.type);
-  return separation > 0 && separation <= radius && (areaAura || isRay(source, target, config)) && !blocked(source, target, state, config, true, occupied);
+  return separation > 0 && separation <= radius && (areaAura || isRay(source, target, config)) && !auraBlocked(source, target, state, config, occupied);
 }
 export function effective(piece, state, config, occupied) {
   const stats = config.stats[piece.type];
@@ -196,18 +195,31 @@ export function effective(piece, state, config, occupied) {
 }
 export function attacks(attacker, target, state, config, stats = effective(attacker, state, config), occupied) {
   if (attacker.id === target.id || attacker.team === target.team || stats.damage <= 0) return false;
-  if (distance(attacker, target, config) > stats.range) return false;
   if (!isRay(attacker, target, config)) return false;
-  return !blocked(attacker, target, state, config, false, occupied);
+  const steps = distance(attacker, target, config);
+  if (steps > stats.range) return false;
+  if (steps === 1) return true;
+  // An attack follows one grid direction. Its intermediate cells can be
+  // visited directly without building and rounding a generic line.
+  occupied ??= new Map(state.pieces.map(p => [key(p.q, p.r), p]));
+  const dq = Math.sign(target.q - attacker.q), dr = Math.sign(target.r - attacker.r);
+  for (let step = 1; step < steps; step++) {
+    const blocker = occupied.get(key(attacker.q + step * dq, attacker.r + step * dr));
+    if (!blocker) continue;
+    if (blocker.team === attacker.team ? !config.experiments.allyShotsPass
+      : blocker.type === 'shield' && (attacker.type !== 'attackLamp' || config.experiments.lampShieldBlocking)) return false;
+  }
+  return true;
 }
 export const isLethalDamage = (incoming, fortitude) => incoming > 0 && incoming >= fortitude;
-export function analyze(state, config) {
+export function analyze(state, config, reusePower) {
   // One occupancy index per calculation; positions remain editable between calls.
   const result = new Map(), occupied = new Map(state.pieces.map(p => [key(p.q, p.r), p]));
   const teams = [[], []];
   for (const piece of state.pieces) {
     teams[piece.team].push(piece);
-    result.set(piece.id, { ...effective(piece, state, config, occupied), incoming: 0, attackers: [], dead: false });
+    const power = reusePower?.(piece) ?? effective(piece, state, config, occupied);
+    result.set(piece.id, { ...power, incoming: 0, attackers: [], dead: false });
   }
   for (const attacker of state.pieces) {
     const power = result.get(attacker.id);
@@ -241,8 +253,8 @@ export function resolve(state, config) {
   return resolveOwnedState(clone(state), config, state);
 }
 // The caller owns this copy. A move already cloned its input before placement.
-function resolveOwnedState(next, config, state = next) {
-  const report = analyze(state, config);
+function resolveOwnedState(next, config, state = next, reusePower) {
+  const report = analyze(state, config, reusePower);
   const deaths = state.pieces.filter(p => report.get(p.id).dead).map(p => ({ ...p, incoming: report.get(p.id).incoming, fortitude: report.get(p.id).fortitude }));
   const removed = new Set(deaths.map(p => p.id));
   next.pieces = next.pieces.filter(p => !removed.has(p.id));
@@ -322,17 +334,27 @@ export function move(state, config, id, destination) {
 // Reuse each unit's routes when testing its many destinations; never retain this
 // cache across requests or use it for the mutable editor/preview state.
 export function createSearchMovement(config) {
-  const positions = new WeakMap();
+  const positions = new WeakMap(), powers = new WeakMap();
   const cachedReachable = (piece, state) => {
     let units = positions.get(state);
     if (!units) { units = new Map(); positions.set(state, units); }
     if (!units.has(piece.id)) units.set(piece.id, reachable(piece, state, config));
     return units.get(piece.id);
   };
-  return { reachable: cachedReachable,
-    move: (state, id, destination) => moveWithReachable(state, config, id, destination, cachedReachable, true) };
+  const cachedPower = (piece, state) => {
+    let units = powers.get(state);
+    if (!units) { units = new Map(); powers.set(state, units); }
+    if (!units.has(piece.id)) units.set(piece.id, effective(piece, state, config));
+    return units.get(piece.id);
+  };
+  const powerBeforeMove = config.experiments.aurasThroughShields ? cachedPower : undefined;
+  return { reachable: cachedReachable, move(state, id, destination) {
+    const outcome = moveWithReachable(state, config, id, destination, cachedReachable, true, powerBeforeMove);
+    if (powerBeforeMove && !outcome.deaths.length) powers.set(outcome.state, outcome.report);
+    return outcome;
+  } };
 }
-function moveWithReachable(state, config, id, destination, getReachable, immutable = false) {
+function moveWithReachable(state, config, id, destination, getReachable, immutable = false, powerBeforeMove) {
   if (state.winner !== null || ['combat-units', 'flag-or-combat'].includes(config.victoryCondition) && winnerForPieces(state.pieces, config) !== null) throw new Error('Партия завершена. Можно отменить ход или открыть расстановку');
   const piece = state.pieces.find(p => p.id === id);
   if (!piece || piece.team !== state.turn) throw new Error('Сейчас ход другой команды');
@@ -345,7 +367,13 @@ function moveWithReachable(state, config, id, destination, getReachable, immutab
   moving.q = destination.q; moving.r = destination.r;
   if (route.reachedFarEdge) moving.reachedFarEdge = true;
   if (route.archerReachedFarEdge) moving.archerReachedFarEdge = true;
-  const outcome = resolveOwnedState(next, config);
+  // With unblocked auras, a move only changes the mover's own bonuses
+  // and those of allies in the mover's previous or new aura.
+  const reusePower = powerBeforeMove && (target => {
+    if (target === moving || target.team === moving.team && (auraReaches(piece, target, state, config) || auraReaches(moving, target, next, config))) return undefined;
+    return powerBeforeMove(target, state);
+  });
+  const outcome = resolveOwnedState(next, config, next, reusePower);
   advanceTurn(outcome.state, config);
   return { ...outcome, action: { team: piece.team, type: piece.type, from: { q: piece.q, r: piece.r }, to: destination } };
 }
@@ -364,14 +392,23 @@ function createDeployment(config, board) {
     const id = pieces.length + 1;
     pieces.push({ id: `p${id}`, type, team: 0, ...cell, group }, { id: `p${id + 1}`, type, team: 1, ...mirror(cell, config), group });
   };
-  if (config.geometry === 'hex' && config.hexSideExtension === WIDE_PLAYTEST_CONFIG.hexSideExtension
-      && config.size >= 4 + (config.deploymentOffset ?? 0) && config.centerArchers
-      && Object.entries(WIDE_PLAYTEST_CONFIG.army).every(([field, value]) => army[field] === value)) {
+  const matchesFormation = preset => config.geometry === 'hex' && config.hexSideExtension === preset.hexSideExtension
+    && config.size >= 4 + (config.deploymentOffset ?? 0) && config.centerArchers
+    && Object.entries(preset.army).every(([field, value]) => army[field] === value);
+  if (matchesFormation(WIDE_PLAYTEST_CONFIG)) {
     // Keep the existing forward ranks and place the additional combat units on the flanks.
     for (let q = -3; q <= 5; q++) addPair('shield', q === 1 ? null : q < 1 ? 1 : 2, { q, r: -2 });
     for (const q of [-3, -2, 0, 1, 2, 3, 5, 6]) addPair('archer', q <= 1 ? 1 : 2, { q, r: -3 });
     for (const q of [-1, 4]) addPair('scoutLamp', null, { q, r: -3 });
     for (const [q, type] of [[1, 'attackLamp'], [2, 'defenseLamp'], [3, 'horn']]) {
+      addPair(type, null, { q, r: -4 });
+    }
+    return pieces;
+  }
+  if (matchesFormation(SMALL_PLAYTEST_CONFIG)) {
+    for (const q of [0, 1, 2]) addPair('shield', q === 1 ? null : q < 1 ? 1 : 2, { q, r: -2 });
+    for (const q of [0, 1, 2, 3]) addPair('archer', q < 2 ? 1 : 2, { q, r: -3 });
+    for (const [q, type] of [[1, 'horn'], [2, 'defenseLamp'], [3, 'attackLamp']]) {
       addPair(type, null, { q, r: -4 });
     }
     return pieces;

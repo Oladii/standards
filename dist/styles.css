@@ -793,7 +793,7 @@ to{opacity:1}}
 /* Start options: turn order first, position on a separate full-width row. */
 #start-dialog .play-mode-field{grid-column:auto}
 .mobile-game #start-dialog .play-mode-field:has(#play-mode[data-online="true"]){grid-column:1/-1}
-#start-dialog .position-field{grid-column:1/-1}
+#start-dialog :is(.position-field,.board-size-field){grid-column:1/-1}
 /* shadcn/ui line tabs: compact on desktop, contained on small screens. */
 #onboarding{min-width:0;max-width:min(1040px,100%)}
 #onboarding-progress{min-width:0;max-width:100%;padding:0 56px 20px 3px}
@@ -1114,7 +1114,8 @@ body:not(.mobile-game) #start-dialog .close-dialog svg{display:none}
 body:not(.mobile-game) :is(#start-dialog,#room-seat-dialog) .close-dialog:is(:hover,:focus-visible),
 #first-move-dialog .icon-button:is(:hover,:focus-visible){background-color:var(--mint)}
 body:not(.mobile-game) #start-dialog .start-settings{padding:0;overflow:visible}
-body:not(.mobile-game) #start-dialog :is(.start-fields,#human-side-field){grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+body:not(.mobile-game) #start-dialog .start-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+body:not(.mobile-game) #start-dialog #human-side-field{display:contents}
 .room-seat-fields{display:grid;gap:16px}
 body:not(.mobile-game) :is(#start-dialog,#room-seat-dialog) .field-label{margin:0 0 4px;color:var(--muted);font-size:12px;line-height:16px;font-weight:500}
 body:not(.mobile-game) #room-seat-dialog .game-select{margin-top:0}
@@ -1271,7 +1272,7 @@ body:not(.mobile-game) .selection-panel .allied-bonus-list strong::before{conten
   body:not(.mobile-game) .scoreboard>.team-card:not(.match-result)::before{height:44px}
 }
 @media(max-width:520px){
-  body:not(.mobile-game) #start-dialog :is(.start-fields,#human-side-field){grid-template-columns:minmax(0,1fr)}
+  body:not(.mobile-game) #start-dialog .start-fields{grid-template-columns:minmax(0,1fr)}
 }
 .table-rattle-active :is(#aura-circles,#selected-attack-reach,#attack-lines,#death-effects){opacity:0}
 .table-rattle-active #board .cell{cursor:default}

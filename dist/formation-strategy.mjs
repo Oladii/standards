@@ -126,7 +126,8 @@ function strategyBonus(state,report,config,team) {
   }
   for(const p of archers){
    if(shields.some(q=>distance(p,q,config)<=1))value+=8*Math.min(3,Math.max(0,p.r*sign+3));
-   const covered=enemies.some(e=>{const power=report.get(e.id);if(power.damage<=0||distance(e,p,config)>power.range||!isRay(e,p,config)||attacks(e,p,state,config,power))return false;
+   const attackers=report.get(p.id).attackers;
+   const covered=enemies.some(e=>{const power=report.get(e.id);if(power.damage<=0||distance(e,p,config)>power.range||!isRay(e,p,config)||attackers.some(attack=>attack.id===e.id))return false;
     return shields.some(q=>q.id!==p.id&&isRay(e,q,config)&&distance(e,q,config)<distance(e,p,config)&&distance(e,q,config)+distance(q,p,config)===distance(e,p,config));});
    if(covered)value+=16;
   }
@@ -357,9 +358,17 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
   stats.planningDepth = searchDepth;
   const movement = createSearchMovement(config);
   const actionKey = action => `${action.id}:${action.to.q},${action.to.r}`;
-  const legalActions = position => position.winner !== null ? [] : position.pieces.filter(p => p.team === position.turn)
-    .flatMap(p => movement.reachable(p, position)
-      .map(to => ({ id: p.id, to: { q: to.q, r: to.r }, type: p.type, from: { q: p.q, r: p.r } })));
+  const actionsByPosition = new WeakMap();
+  const legalActions = position => {
+    if (position.winner !== null) return [];
+    if (!actionsByPosition.has(position)) {
+      const actions = position.pieces.filter(p => p.team === position.turn)
+        .flatMap(p => movement.reachable(p, position)
+          .map(to => ({ id: p.id, to: { q: to.q, r: to.r }, type: p.type, from: { q: p.q, r: p.r } })));
+      actionsByPosition.set(position, actions);
+    }
+    return actionsByPosition.get(position);
+  };
   const simulate = (position, action) => {
     stats.nodes++;
     if (advisor && stats.nodes % 128 === 0 && performance.now() > options.deadline) { const error = new Error('Advisor search deadline'); error.name = 'AdvisorSearchTimeout'; throw error; }
