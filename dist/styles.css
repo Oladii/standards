@@ -687,6 +687,7 @@ to{opacity:1}}
 .token-team-tint.north{opacity:1}
 .token-art,.token-digit,.token-number{pointer-events:none}
 .token-body-image{filter:brightness(1.08)}
+.token-body-image[data-artwork="body-red-leather"]{filter:brightness(1.16)}
 .token-ivory-emblem{--ivory-brightness:1.2;filter:var(--ivory-relief-filter,) brightness(var(--ivory-brightness))}
 .piece>.piece-circle,.moving-token>.piece-circle,.death-token>.piece-circle,.lesson-piece>.piece-circle,.preview-ghost>.piece-circle,:is(.piece,.moving-token) .restoring-token>.piece-circle{fill:none;stroke:none;filter:none}
 .piece.north>.piece-circle,.piece.south>.piece-circle,.moving-token.north>.piece-circle,.moving-token.south>.piece-circle,.death-ghost .death-token>.piece-circle{fill:none}
