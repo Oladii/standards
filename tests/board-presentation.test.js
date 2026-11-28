@@ -114,7 +114,8 @@ test('a promoted shield gets veteran armor and keeps it after retreat, during mo
   const dying = renderDeathEffects([retreated], () => ({ x: 0, y: 0 }), '', icons, config);
   assert.ok(moving.includes('moving-token veteran')); assert.ok(moving.includes('data-artwork="wreath"'));
   assert.ok(dying.includes('death-ghost veteran')); assert.ok(dying.includes('data-artwork="wreath"'));
-  assert.ok(moving.includes('data-artwork="type-shield"'));
+  assert.ok(moving.includes('data-artwork="type-shield-ivory"'));
+  assert.ok(dying.includes('data-artwork="type-shield-ivory"'));
 });
 
 const appSource = fs.readFileSync(new URL('../dist/app.js', import.meta.url), 'utf8');
@@ -316,15 +317,18 @@ test('archer token glyphs stay upright for both teams when the board perspective
   }
 });
 
-test('shields and banners keep their team glyph when the board perspective flips', () => {
-  for (const type of ['shield', 'defenseLamp']) {
-    const artwork = (team, facingTeam) => renderTokenBody({ type, facingTeam }, team)
-      .match(/class="token-art token-glyph"[^>]*href="(data:image\/svg\+xml;base64,[^"]+)"/)?.[1];
-    const blue = artwork(0, 0);
-    const red = artwork(1, 1);
-    assert.ok(blue && red);
-    assert.notEqual(blue, red);
-    assert.equal(artwork(0, 1), blue);
-    assert.equal(artwork(1, 0), red);
+test('shields and banners keep the team leather when the board perspective flips', () => {
+  const banner = (team, facingTeam) => renderTokenBody({ type: 'defenseLamp', facingTeam }, team)
+    .match(/class="token-art token-glyph"[^>]*href="(data:image\/svg\+xml;base64,[^"]+)"/)?.[1];
+  assert.ok(banner(0, 0) && banner(1, 1));
+  assert.notEqual(banner(0, 0), banner(1, 1));
+  for (const [team, color] of [[0, 'blue'], [1, 'red']]) {
+    assert.equal(banner(team, 1 - team), banner(team, team));
+    for (const facingTeam of [team, 1 - team]) {
+      const shield = renderTokenBody({ type: 'shield', facingTeam }, team);
+      assert.match(shield, new RegExp(`data-artwork="body-${color}-leather"`));
+      assert.match(shield, /data-artwork="type-shield-ivory"[^>]*href="data:image\/png;base64,/);
+      assert.doesNotMatch(shield, /token-type-color/);
+    }
   }
 });

@@ -41,7 +41,7 @@ function tokenImageUrl(source) {
 
 // SVG <image> has no srcset. Refresh mounted tokens when the user zooms
 // or moves the window to a display with a different pixel density.
-if (Array.isArray(TOKEN_ART.body) && typeof window !== 'undefined' && window.matchMedia) {
+if (Array.isArray(TOKEN_ART['body-blue-leather']) && typeof window !== 'undefined' && window.matchMedia) {
   let density = window.devicePixelRatio;
   let densityQuery = window.matchMedia(`(resolution: ${density}dppx)`);
   function refreshTokenDensity() {
@@ -64,6 +64,9 @@ export function tokenArtwork(kind, x, y, width, height, className = '', source =
 }
 
 function tokenTypeIcon(type, glyph) {
+  if (type === 'shield') {
+    return tokenArtwork('type-shield-ivory', tokenX(0), tokenY(0), 240 * TOKEN_UNIT_SCALE, 180 * TOKEN_UNIT_SCALE, 'token-ivory-emblem');
+  }
   const id = `token-type-${++tokenMaskSequence}`;
   const size = (type === 'archer' ? 134 : 110) * TOKEN_UNIT_SCALE;
   const x = -size / 2;
@@ -81,10 +84,9 @@ function veteranWreath() {
 
 export function renderTokenBody(appearance, displayTeam = 0) {
   const side = displayTeam ? 'south' : 'north';
-  const body = tokenArtwork('body',tokenX(30),tokenY(30),180*TOKEN_UNIT_SCALE,180*TOKEN_UNIT_SCALE,'token-body-image');
-  const surfaceId = `token-surface-${++tokenMaskSequence}`;
-  const colors = displayTeam ? ['#c33f00', '#ab3300', '#802700'] : ['#58b4df', '#4c9fc9', '#387d9f'];
-  const tint = `<defs><radialGradient id="${surfaceId}" cx="43%" cy="40%" r="75%"><stop offset="0" stop-color="${colors[0]}"/><stop offset=".6" stop-color="${colors[1]}"/><stop offset="1" stop-color="${colors[2]}"/></radialGradient></defs><circle class="token-team-tint ${side}" cx="0" cy="0" r="${85.5*TOKEN_UNIT_SCALE}" fill="url(#${surfaceId})"/>`;
+  const bodyKind = displayTeam ? 'body-red-leather' : 'body-blue-leather';
+  const body = tokenArtwork(bodyKind, tokenX(0), tokenY(0), 240 * TOKEN_UNIT_SCALE, 240 * TOKEN_UNIT_SCALE, 'token-body-image');
+  const tint = `<circle class="token-team-tint ${side}" r="${85.5 * TOKEN_UNIT_SCALE}" fill="none"/>`;
   const teamGlyphs = TOKEN_GLYPHS[appearance.type];
   const glyph = Array.isArray(teamGlyphs) ? teamGlyphs[displayTeam ? 1 : 0] : teamGlyphs;
   const icon = glyph || TOKEN_ART['type-'+appearance.type]

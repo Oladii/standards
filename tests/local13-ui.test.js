@@ -20,7 +20,7 @@ test('horn has a native white glyph on the established token body without a bitm
   assert.match(markup, /data-artwork="type-horn" href="data:image\/svg\+xml;base64,/);
   assert.match(markup, /class="token-type-color"[^>]*fill="#fff"/);
   assert.match(markup, /class="piece-icon" fill="none" stroke="#fff" stroke-width="1.6"/);
-  assert.match(markup, /data-artwork="body"/);
+  assert.match(markup, /data-artwork="body-blue-leather"/);
   assert.doesNotMatch(markup, /undefined/);
 });
 
