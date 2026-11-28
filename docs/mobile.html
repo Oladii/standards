@@ -729,7 +729,6 @@ to{opacity:1}}
 .piece.preview-origin .unit-badges{display:none}
 .token-number .token-digit-text{font-family:"Token Belwe";font-weight:700;fill:#fff;stroke:#000;dominant-baseline:alphabetic;paint-order:stroke fill}
 .token-minus{fill:#fff;stroke:#000;paint-order:stroke fill}
-.token-type-color{fill:#fff;stroke:none}
 .death-pulse,.death-glow{display:none}
 .attack-lines .damage-arrow-path{fill:none;stroke:var(--attack-color,#b98227);stroke-width:2.5;stroke-dasharray:5 3;opacity:.9}
 .attack-lines .attack-ray{filter:url(#damage-arrow-outline)}
@@ -1681,7 +1680,7 @@ body.mobile-game dialog:not(#first-move-dialog)[open]{box-sizing:border-box;posi
           <p class="muted tiny">Нажми на фигуру и пустую клетку, чтобы переставить её. Палитра добавляет фигуры, ластик удаляет. «Рассчитать» проверяет бой один раз.</p>
           <button id="editor-done" class="button primary full">Готово</button>
         </div>
-        <div class="panel-footer"><div id="sound-control"><button id="sound-toggle" class="button subtle" type="button" aria-label="Громкость" aria-expanded="false" aria-controls="sound-scale" data-muted="false" title="Громкость: 50%"><span data-sound-icon="on" aria-hidden="true"></span><span data-sound-icon="off" aria-hidden="true"></span><span data-sound-icon="close" aria-hidden="true"></span></button><div id="sound-scale" hidden><input id="sound-volume" type="range" min="0" max="100" step="1" value="50" aria-label="Громкость"><output id="sound-value" for="sound-volume">50%</output></div></div><span class="version" id="app-version"><span><span id="version-number" data-rules-version="0.1.60">0.1.159</span><span id="version-channel"></span></span><span id="version-build" data-built-at="2026-11-28T16:03:54.041Z">28.11.2026</span></span></div>
+        <div class="panel-footer"><div id="sound-control"><button id="sound-toggle" class="button subtle" type="button" aria-label="Громкость" aria-expanded="false" aria-controls="sound-scale" data-muted="false" title="Громкость: 50%"><span data-sound-icon="on" aria-hidden="true"></span><span data-sound-icon="off" aria-hidden="true"></span><span data-sound-icon="close" aria-hidden="true"></span></button><div id="sound-scale" hidden><input id="sound-volume" type="range" min="0" max="100" step="1" value="50" aria-label="Громкость"><output id="sound-value" for="sound-volume">50%</output></div></div><span class="version" id="app-version"><span><span id="version-number" data-rules-version="0.1.60">0.1.160</span><span id="version-channel"></span></span><span id="version-build" data-built-at="2026-11-28T16:16:07.811Z">28.11.2026</span></span></div>
       </aside>
       <div class="arena-column">
         <div id="update-notice" class="update-notice" role="status" hidden>Доступно обновление игры.
@@ -3500,50 +3499,8 @@ class BrowserAnalytics {
   }
 }
 
-const TOKEN_ART = {"body-blue-leather":["./art/body-blue-leather-160-5d30b6bf73be.webp","./art/body-blue-leather-240-77a9bcee8893.webp","./art/body-blue-leather-240-77a9bcee8893.webp"],"body-red-leather":["./art/body-red-leather-160-e87c7e488064.webp","./art/body-red-leather-240-4adc438370b5.webp","./art/body-red-leather-240-4adc438370b5.webp"],"type-shield-ivory":["./art/type-shield-ivory-160-1ecae422a8a9.webp","./art/type-shield-ivory-240-d71581a92f60.webp","./art/type-shield-ivory-240-d71581a92f60.webp"],"melee":["./art/melee-160-aa4873ffb494.webp","./art/melee-320-65e632df206a.webp","./art/melee-403-398af8fcc102.webp"],"armor":["./art/armor-160-45759be5817b.webp","./art/armor-320-300670881b46.webp","./art/armor-457-8768bc30fd46.webp"],"type-scoutLamp":["./art/type-scoutLamp-160-bcafef7e5bcc.webp","./art/type-scoutLamp-220-8e509b2a1d07.webp","./art/type-scoutLamp-220-8e509b2a1d07.webp"],"type-shield":["./art/type-shield-160-14ec2fa29b41.webp","./art/type-shield-220-38734576e8c1.webp","./art/type-shield-220-38734576e8c1.webp"],"wreath":["./art/wreath-160-e9c3fbb3925a.webp","./art/wreath-320-54700564e0e3.webp","./art/wreath-480-9d9fa6c21193.webp"],"wreath-mask":"./art/wreath-mask-0b8d8cd65017.svg","target-texture":["./art/target-texture-160-162d1f89901b.webp","./art/target-texture-320-869a415b1c25.webp","./art/target-texture-405-3f4f9143b789.webp"],"target-ring":["./art/target-ring-160-e9285aa0b830.webp","./art/target-ring-320-f857b6651f00.webp","./art/target-ring-480-7eee8dc74cc3.webp"],"bullseye":"./art/bullseye-45fdf3c76c9a.svg","skull":["./art/skull-160-95d48fe1b320.webp","./art/skull-320-2bf4aadd2129.webp","./art/skull-393-4170779b2124.webp"],"type-archer":["./art/type-archer-160-a2a3b2151900.webp","./art/type-archer-184-c7bb8a991a72.webp","./art/type-archer-184-c7bb8a991a72.webp"],"type-defenseLamp":["./art/type-defenseLamp-160-2d3224e7c257.webp","./art/type-defenseLamp-184-62e7ef230def.webp","./art/type-defenseLamp-184-62e7ef230def.webp"],"type-attackLamp":["./art/type-attackLamp-160-71903b5ef6f2.webp","./art/type-attackLamp-184-b1e1f6439dae.webp","./art/type-attackLamp-184-b1e1f6439dae.webp"],"hexReference":"./art/hexReference-0a200bfdbdc2.svg"};
+const TOKEN_ART = {"body-blue-leather":["./art/body-blue-leather-160-4909c5dcdf0a.webp","./art/body-blue-leather-240-8d46710106c5.webp","./art/body-blue-leather-240-8d46710106c5.webp"],"body-red-leather":["./art/body-red-leather-160-e87c7e488064.webp","./art/body-red-leather-240-4adc438370b5.webp","./art/body-red-leather-240-4adc438370b5.webp"],"type-shield-ivory":["./art/type-shield-ivory-160-1ecae422a8a9.webp","./art/type-shield-ivory-240-d71581a92f60.webp","./art/type-shield-ivory-240-d71581a92f60.webp"],"melee":["./art/melee-160-aa4873ffb494.webp","./art/melee-320-65e632df206a.webp","./art/melee-403-398af8fcc102.webp"],"armor":["./art/armor-160-45759be5817b.webp","./art/armor-320-300670881b46.webp","./art/armor-457-8768bc30fd46.webp"],"type-scoutLamp":["./art/type-scoutLamp-160-bcafef7e5bcc.webp","./art/type-scoutLamp-220-8e509b2a1d07.webp","./art/type-scoutLamp-220-8e509b2a1d07.webp"],"type-shield":["./art/type-shield-160-14ec2fa29b41.webp","./art/type-shield-220-38734576e8c1.webp","./art/type-shield-220-38734576e8c1.webp"],"wreath":["./art/wreath-160-e9c3fbb3925a.webp","./art/wreath-320-54700564e0e3.webp","./art/wreath-480-9d9fa6c21193.webp"],"wreath-mask":"./art/wreath-mask-0b8d8cd65017.svg","target-texture":["./art/target-texture-160-162d1f89901b.webp","./art/target-texture-320-869a415b1c25.webp","./art/target-texture-405-3f4f9143b789.webp"],"target-ring":["./art/target-ring-160-e9285aa0b830.webp","./art/target-ring-320-f857b6651f00.webp","./art/target-ring-480-7eee8dc74cc3.webp"],"bullseye":"./art/bullseye-45fdf3c76c9a.svg","skull":["./art/skull-160-95d48fe1b320.webp","./art/skull-320-2bf4aadd2129.webp","./art/skull-393-4170779b2124.webp"],"type-archer":["./art/type-archer-160-a2a3b2151900.webp","./art/type-archer-184-c7bb8a991a72.webp","./art/type-archer-184-c7bb8a991a72.webp"],"type-defenseLamp":["./art/type-defenseLamp-160-2d3224e7c257.webp","./art/type-defenseLamp-184-62e7ef230def.webp","./art/type-defenseLamp-184-62e7ef230def.webp"],"type-attackLamp":["./art/type-attackLamp-160-71903b5ef6f2.webp","./art/type-attackLamp-184-b1e1f6439dae.webp","./art/type-attackLamp-184-b1e1f6439dae.webp"],"hexReference":"./art/hexReference-0a200bfdbdc2.svg","type-archer-ivory":["./art/type-archer-ivory-160-864e868f0ec3.webp","./art/type-archer-ivory-240-b71851e3d9a5.webp","./art/type-archer-ivory-240-b71851e3d9a5.webp"],"type-scoutLamp-ivory":["./art/type-scoutLamp-ivory-160-f88fd81ec02b.webp","./art/type-scoutLamp-ivory-240-23655e7a2cb1.webp","./art/type-scoutLamp-ivory-240-23655e7a2cb1.webp"],"type-attackLamp-ivory":["./art/type-attackLamp-ivory-160-22d58727d7d4.webp","./art/type-attackLamp-ivory-240-d9be18c2b933.webp","./art/type-attackLamp-ivory-240-d9be18c2b933.webp"],"type-defenseLamp-blue-ivory":["./art/type-defenseLamp-blue-ivory-160-6096ddc64401.webp","./art/type-defenseLamp-blue-ivory-240-0450e4bf4949.webp","./art/type-defenseLamp-blue-ivory-240-0450e4bf4949.webp"],"type-defenseLamp-red-ivory":["./art/type-defenseLamp-red-ivory-160-c1b4bc5afd0c.webp","./art/type-defenseLamp-red-ivory-240-500313b24816.webp","./art/type-defenseLamp-red-ivory-240-500313b24816.webp"],"type-horn-ivory":["./art/type-horn-ivory-160-75c5bb934697.webp","./art/type-horn-ivory-240-fd0836dc5859.webp","./art/type-horn-ivory-240-fd0836dc5859.webp"]};
 const TOKEN_FONT = "./art/belwe-d577251c4d81.ttf";
-
-// Approved 24 px team glyphs. Team-specific glyphs are listed North, then South.
-// The token mask uses the original SVG alpha and paints the glyph white.
-const tokenGlyphUrl = svg => `data:image/svg+xml;base64,${btoa(svg)}`;
-
-const TOKEN_GLYPHS = {
-  shield: [
-    tokenGlyphUrl(`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M11.6308 1.4201C11.8774 1.32676 12.1241 1.32676 12.3708 1.4201L20.1408 4.4201C20.6808 4.62676 20.9508 5.0201 20.9508 5.6001V11.2001C20.9508 16.3901 17.6108 19.9501 12.4708 23.2101C12.1574 23.4101 11.8441 23.4101 11.5308 23.2101C6.39078 19.9501 3.05078 16.3901 3.05078 11.2001V5.6001C3.05078 5.0201 3.32078 4.62676 3.86078 4.4201L11.6308 1.4201ZM5.1 10.18V6.57C5.1 6.35667 5.2 6.21 5.4 6.13L11.74 3.72C11.9133 3.65334 12.0867 3.65334 12.26 3.72L18.6 6.13C18.8 6.21 18.9 6.35667 18.9 6.57V10.18H17.55V7.01L12 4.91L6.45 7.01V10.18H5.1ZM5.36 12.35H6.74C7.16 14.89 8.85 16.9 12 19.21C15.15 16.9 16.84 14.89 17.26 12.35H18.64C18.2 15.53 16.15 17.96 12.39 20.59C12.13 20.77 11.87 20.77 11.61 20.59C7.85 17.96 5.8 15.53 5.36 12.35Z" fill-rule="evenodd" clip-rule="evenodd" fill="#3E607C"/>
-</svg>`),
-    tokenGlyphUrl(`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M11.6308 1.4201C11.8774 1.32676 12.1241 1.32676 12.3708 1.4201L20.1408 4.4201C20.6808 4.62676 20.9508 5.0201 20.9508 5.6001V11.2001C20.9508 16.3901 17.6108 19.9501 12.4708 23.2101C12.1574 23.4101 11.8441 23.4101 11.5308 23.2101C6.39078 19.9501 3.05078 16.3901 3.05078 11.2001V5.6001C3.05078 5.0201 3.32078 4.62676 3.86078 4.4201L11.6308 1.4201ZM5.1 10.18V6.57C5.1 6.35667 5.2 6.21 5.4 6.13L11.74 3.72C11.9133 3.65334 12.0867 3.65334 12.26 3.72L18.6 6.13C18.8 6.21 18.9 6.35667 18.9 6.57V10.18H17.55V7.01L12 4.91L6.45 7.01V10.18H5.1ZM5.36 12.35H6.74C7.16 14.89 8.85 16.9 12 19.21C15.15 16.9 16.84 14.89 17.26 12.35H18.64C18.2 15.53 16.15 17.96 12.39 20.59C12.13 20.77 11.87 20.77 11.61 20.59C7.85 17.96 5.8 15.53 5.36 12.35Z" fill-rule="evenodd" clip-rule="evenodd" fill="#8D382F"/>
-</svg>`),
-  ],
-  archer: tokenGlyphUrl(`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M2.17857 10.7647C3.93277 11.1771 4.44748 9.56787 5.83403 7.99891C7.34664 6.28914 9.42647 5.90696 12 6.01759C14.5735 5.90696 16.6534 6.28914 18.166 7.99891C19.5525 9.56787 20.0672 11.1771 21.8214 10.7647L22 11.9012C19.6261 12.4041 18.6702 10.8854 17.2731 9.64833C15.9811 8.47161 14.1849 8.04919 12 8.04919C9.81513 8.04919 8.01891 8.47161 6.72689 9.64833C5.32983 10.8854 4.37395 12.4041 2 11.9012L2.17857 10.7647Z" fill="#8D382F"/>
-<path d="M2.5 11C2.80161 11.1477 3.10397 11.293 3.40709 11.4359C6.13513 12.7221 8.92415 13.8152 11.7742 14.7152C11.7742 14.7152 11.7742 14.7152 11.7742 14.7152L12 14.7865L12.2258 14.7152C15.0758 13.8152 17.8649 12.7221 20.5929 11.4359C20.896 11.293 21.1984 11.1477 21.5 11C21.1683 11.0523 20.8373 11.107 20.5071 11.1641C17.5351 11.6779 14.6242 12.3848 11.7742 13.2848C11.7742 13.2848 11.7742 13.2848 11.7742 13.2848H12.2258C9.37585 12.3848 6.46487 11.6779 3.49291 11.1641C3.16269 11.107 2.83172 11.0523 2.5 11Z" fill="#8D382F"/>
-<path d="M12 4V19" stroke-width="1.5" stroke-linejoin="round" stroke="#8D382F"/>
-<path d="M12.04 1L14.08 4.74L12.04 4.29L10 4.74L12.04 1Z" fill="#8D382F"/>
-<path d="M9.99902 17.986L12.0003 16.7L14.0017 17.986M9.99902 20.066L12.0003 18.78L14.0017 20.066" stroke-width="1.5" stroke-linejoin="round" stroke="#8D382F"/>
-</svg>`),
-  attackLamp: tokenGlyphUrl(`<svg width="24" height="24" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-<path d="M2.45 11.85C2.45 13.24 6.42 14.31 12 14.31C17.58 14.31 21.55 13.24 21.55 11.85V18.35C21.55 20.77 17.51 22.35 12 22.35C6.49 22.35 2.45 20.77 2.45 18.35Z M5.97 16.37m.42 -.29a.51 .51 0 0 0 -.84 .58l1.42 2.05a.51 .51 0 1 0 .84 -.58Z M9.19 16.9m.42 -.29a.51 .51 0 0 0 -.84 .58l1.42 2.05a.51 .51 0 1 0 .84 -.58Z M12.46 17.02m.42 -.29a.51 .51 0 0 0 -.84 .58l1.42 2.05a.51 .51 0 1 0 .84 -.58Z M15.76 16.74m.42 -.29a.51 .51 0 0 0 -.84 .58l1.42 2.05a.51 .51 0 1 0 .84 -.58Z" fill="#8D382F" fill-rule="evenodd"/>
-<path d="M5.83268 8.54061C4.36923 9.11095 3.31214 9.87098 2.7989 10.7219C2.28567 11.5727 2.34004 12.4751 2.95496 13.3115C3.56987 14.148 4.71687 14.8798 6.24675 15.4119C7.77664 15.9439 9.61862 16.2515 11.5331 16.2947C13.4476 16.3379 15.346 16.1147 16.9814 15.6541C18.6168 15.1934 19.9135 14.5167 20.7028 13.712C21.4922 12.9072 21.7376 12.0116 21.4073 11.1417C21.077 10.2718 20.1861 9.4678 18.8506 8.83431L17.8392 10.3785C18.7766 10.742 19.3576 11.1851 19.51 11.6527C19.6624 12.1202 19.3795 12.5917 18.6964 13.0086C18.0134 13.4255 16.9602 13.7695 15.6676 13.9978C14.3751 14.2262 12.9 14.3288 11.4256 14.293C9.9511 14.2573 8.54215 14.0846 7.37359 13.7966C6.20503 13.5085 5.32829 13.1177 4.85221 12.6727C4.37612 12.2276 4.32164 11.748 4.69553 11.2932C5.06941 10.8384 5.85521 10.4285 6.95538 10.1144L5.83268 8.54061ZM9.43158 7.66211C11.4066 7.40803 13.5066 7.45357 15.4211 7.79201L14.2321 9.60731C13.1107 9.497 11.9238 9.47132 10.7658 9.53231L9.43158 7.66211Z" fill="#8D382F" fill-rule="evenodd"/>
-<path d="M3.03 3.39A1 1 0 1 1 4.67 2.21L10.27 10.06A1 1 0 0 1 8.63 11.24Z M19.71 2.55A1 1 0 0 1 21.39 3.65L15.79 12.2A1 1 0 0 1 14.11 11.1Z" fill="#8D382F" fill-rule="evenodd"/>
-</svg>`),
-  defenseLamp: [
-    tokenGlyphUrl(`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M5.5 3.15039C10.3508 1.51531 15.416 7.33717 20 4.25V8.675L15.75 10.975L20 13.275V15.7998C15.416 18.887 10.3507 13.0652 5.5 14.7002V21H3.5V2H5.5V3.15039Z" fill-rule="evenodd" clip-rule="evenodd" fill="#3E607C"/>
-</svg>`),
-    tokenGlyphUrl(`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M5.5 2.10529C8.05168 1.39062 10.5794 2.36728 12.6816 3.12287C15.3923 4.09716 17.4731 4.74613 19.4414 3.42072L21 2.37091V8.00182L16.75 10.3018L21 12.6018V16.3318L20.5586 16.6297C17.6272 18.6037 14.5324 17.4626 12.0059 16.5545C9.49808 15.6531 7.45278 14.9423 5.5 15.7693V20.9998H3.5V1.99982H5.5V2.10529Z" fill-rule="evenodd" clip-rule="evenodd" fill="#8D382F"/>
-</svg>`),
-  ],
-  scoutLamp: tokenGlyphUrl(`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M1 9C1 4.10526 5.57368 1 12 1C18.4263 1 23 4.10526 23 9H20.5105C20.5105 6.13684 17.9632 4.35789 13.1579 4.07368V7.36842H10.8421V4.07368C6.03684 4.35789 3.48947 6.13684 3.48947 9H1Z" fill-rule="evenodd" clip-rule="evenodd" fill="#8D382F"/>
-<path d="M3.90051 12.6602C4.60051 9.39021 7.98051 7.22021 12.0005 7.22021C16.0205 7.22021 19.4005 9.39021 20.1005 12.6602L21.2405 12.9102C21.7872 13.0635 21.9605 13.4069 21.7605 13.9402C21.6805 14.1669 21.4805 14.3235 21.1605 14.4102L19.9805 14.7002V20.6502C19.9805 21.0169 19.8305 21.2902 19.5305 21.4702L15.7005 23.5402C14.7672 23.8469 14.5005 23.6735 14.5005 23.0202V15.7002C14.5005 15.5002 14.6005 15.3902 14.8005 15.3702C15.7905 15.2502 16.9805 15.0102 17.8305 14.7202C18.2605 14.6002 18.5205 14.1702 18.4305 13.7502C18.3405 13.3302 17.9805 13.0402 17.5705 13.1102C14.5005 13.8302 9.50051 13.8302 6.43051 13.1102C6.02051 13.0402 5.66051 13.3302 5.57051 13.7502C5.48051 14.1702 5.74051 14.6002 6.17051 14.7202C7.02051 15.0102 8.21051 15.2502 9.20051 15.3702C9.40051 15.3902 9.50051 15.5002 9.50051 15.7002V23.0202C9.50051 23.6735 9.23385 23.8469 8.30051 23.5402L4.47051 21.4702C4.17051 21.2902 4.02051 21.0169 4.02051 20.6502V14.7002L2.84051 14.4102C2.52051 14.3235 2.32051 14.1669 2.24051 13.9402C2.04051 13.4069 2.21385 13.0635 2.76051 12.9102L3.90051 12.6602Z" fill-rule="evenodd" clip-rule="evenodd" fill="#8D382F"/>
-</svg>`),
-  horn: tokenGlyphUrl(`<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-<path d="M1.46727 12.7967C1.33712 12.5044 1.4243 12.2904 1.72881 12.1548L2.49619 11.8132C2.8007 11.6776 3.01804 11.756 3.1482 12.0483L3.22548 12.2219L6.75176 10.6519L6.30435 9.64697L6.03029 9.76899C5.73186 9.90186 5.51757 9.82213 5.38742 9.52979L5.16778 9.03648C5.03762 8.74414 5.12176 8.53154 5.42018 8.39867L7.7954 7.34116C8.09382 7.20829 8.30812 7.28802 8.43827 7.58036L8.65791 8.07367C8.78806 8.36601 8.70393 8.57861 8.4055 8.71148L8.13144 8.8335L8.57885 9.8384L10.3329 9.05746L9.88545 8.05256L9.61139 8.17458C9.31296 8.30745 9.09867 8.22772 8.96851 7.93538L8.74888 7.44207C8.61872 7.14973 8.70286 6.93713 9.00128 6.80427L11.3765 5.74675C11.6749 5.61388 11.8892 5.69362 12.0194 5.98595L12.239 6.47927C12.3692 6.7716 12.285 6.9842 11.9866 7.11707L11.7125 7.23909L12.16 8.24399C14.1241 7.36951 14.6441 4.55463 15.526 2.25733C16.0281 1.10696 16.545 1.12862 17.0764 2.32232L21.9898 13.3579C22.4888 14.4786 22.1634 14.8788 21.0138 14.5587C19.1981 14.0208 17.6043 13.0227 16.1797 12.847C17.5529 15.1692 17.0112 17.3698 14.6725 18.411L12.8271 19.2326C10.2966 20.3593 7.90789 19.4196 6.85037 17.0444L6.63887 16.5694L5.40558 17.1185L5.49507 17.3195C5.62522 17.6118 5.53804 17.8257 5.23353 17.9613L4.46615 18.303C4.16163 18.4386 3.9443 18.3602 3.81414 18.0679L1.46727 12.7967ZM8.54818 15.7193L8.71901 16.103C9.40639 17.6469 10.5712 18.0259 12.0603 17.3629L13.7869 16.5941C15.1572 15.984 15.1878 14.6021 14.0701 13.3702C14.0247 13.3175 13.9655 13.3074 13.8924 13.3399L8.54818 15.7193ZM4.70817 13.8065L12.8661 10.1743C13.597 9.84891 14.1063 9.27186 14.4571 8.5355C14.6792 8.0754 15.0365 7.89444 15.3361 8.10036C15.6886 8.32655 15.7406 8.66462 15.5165 9.07091C14.9496 10.1333 14.352 10.881 13.3745 11.3162L5.21659 14.9484C4.45835 15.286 3.94992 14.144 4.70817 13.8065Z" fill-rule="evenodd" clip-rule="evenodd" fill="#8D382F"/>
-</svg>`),
-};
 
 
 // Exact icon geometry exported from Figma node 273:5888.
@@ -3595,7 +3552,7 @@ if (Array.isArray(TOKEN_ART['body-blue-leather']) && typeof window !== 'undefine
     density = window.devicePixelRatio;
     densityQuery = window.matchMedia(`(resolution: ${density}dppx)`);
     densityQuery.addEventListener('change', refreshTokenDensity);
-    for (const image of document.querySelectorAll('image.token-art[data-artwork]:not(.token-glyph)')) {
+    for (const image of document.querySelectorAll('image.token-art[data-artwork]')) {
       const variants = TOKEN_ART[image.dataset.artwork];
       if (Array.isArray(variants)) image.setAttribute('href', tokenImageUrl(variants));
     }
@@ -3608,18 +3565,6 @@ function tokenArtwork(kind, x, y, width, height, className = '', source = TOKEN_
   return `<image class="token-art ${className}" data-artwork="${kind}" href="${tokenImageUrl(source)}" x="${x}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="none" aria-hidden="true"/>`;
 }
 
-function tokenTypeIcon(type, glyph) {
-  if (type === 'shield') {
-    return tokenArtwork('type-shield-ivory', tokenX(0), tokenY(0), 240 * TOKEN_UNIT_SCALE, 180 * TOKEN_UNIT_SCALE, 'token-ivory-emblem');
-  }
-  const id = `token-type-${++tokenMaskSequence}`;
-  const size = (type === 'archer' ? 134 : 110) * TOKEN_UNIT_SCALE;
-  const x = -size / 2;
-  const y = tokenY(TOKEN_GLYPH_CENTER_Y) - size / 2;
-  const artwork = tokenArtwork('type-'+type, x, y, size, size, glyph ? 'token-glyph' : '', glyph);
-  return `<defs><mask id="${id}" maskUnits="userSpaceOnUse" x="${x}" y="${y}" width="${size}" height="${size}" style="mask-type:alpha">${artwork}</mask></defs><rect class="token-type-color" x="${x}" y="${y}" width="${size}" height="${size}" fill="#fff" stroke="none" mask="url(#${id})"/>`;
-}
-
 function veteranWreath() {
   const id = `token-wreath-${++tokenMaskSequence}`;
   // The approved asset has its own native hex mask; badges are never clipped.
@@ -3629,13 +3574,13 @@ function veteranWreath() {
 
 function renderTokenBody(appearance, displayTeam = 0) {
   const side = displayTeam ? 'south' : 'north';
-  const bodyKind = displayTeam ? 'body-red-leather' : 'body-blue-leather';
+  const team = displayTeam ? 'red' : 'blue';
+  const bodyKind = `body-${team}-leather`;
   const body = tokenArtwork(bodyKind, tokenX(0), tokenY(0), 240 * TOKEN_UNIT_SCALE, 240 * TOKEN_UNIT_SCALE, 'token-body-image');
   const tint = `<circle class="token-team-tint ${side}" r="${85.5 * TOKEN_UNIT_SCALE}" fill="none"/>`;
-  const teamGlyphs = TOKEN_GLYPHS[appearance.type];
-  const glyph = Array.isArray(teamGlyphs) ? teamGlyphs[displayTeam ? 1 : 0] : teamGlyphs;
-  const icon = glyph || TOKEN_ART['type-'+appearance.type]
-    ? tokenTypeIcon(appearance.type, glyph)
+  const emblemKind = appearance.type === 'defenseLamp' ? `type-defenseLamp-${team}-ivory` : `type-${appearance.type}-ivory`;
+  const icon = TOKEN_ART[emblemKind]
+    ? tokenArtwork(emblemKind, tokenX(0), tokenY(0), 240 * TOKEN_UNIT_SCALE, 180 * TOKEN_UNIT_SCALE, 'token-ivory-emblem')
     : `<g transform="translate(${tokenX(65)},${tokenY(TOKEN_GLYPH_CENTER_Y - 55)}) scale(${110/24*TOKEN_UNIT_SCALE})">${appearance.icon || ''}</g>`;
   return `<g class="token-body-paint">${body}${tint}</g><circle class="piece-circle" r="${88*TOKEN_UNIT_SCALE}"/>${appearance.veteran?veteranWreath():''}<g class="piece-icon" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${icon}</g>`;
 }

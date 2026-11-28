@@ -705,7 +705,6 @@ to{opacity:1}}
 .piece.preview-origin .unit-badges{display:none}
 .token-number .token-digit-text{font-family:"Token Belwe";font-weight:700;fill:#fff;stroke:#000;dominant-baseline:alphabetic;paint-order:stroke fill}
 .token-minus{fill:#fff;stroke:#000;paint-order:stroke fill}
-.token-type-color{fill:#fff;stroke:none}
 .death-pulse,.death-glow{display:none}
 .attack-lines .damage-arrow-path{fill:none;stroke:var(--attack-color,#b98227);stroke-width:2.5;stroke-dasharray:5 3;opacity:.9}
 .attack-lines .attack-ray{filter:url(#damage-arrow-outline)}

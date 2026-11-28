@@ -262,7 +262,7 @@ test('archer tokens keep their upright glyph during movement and death',()=>{
   for(const team of [0,1]){const archer=piece('a','archer',team,0,0),rotation=`rotate(${team===0?90:-90} 12 12)`;
     assert.ok(unitAppearance(archer,config,icons).icon.includes(rotation));
     for(const html of [renderMovingToken(archer,{x:0,y:0,progress:0},icons,'moving',config),renderDeathEffects([archer],()=>({x:0,y:0}),'',icons,config)]){
-      assert.match(html,/data-artwork="type-archer"/);
+      assert.match(html,/data-artwork="type-archer-ivory"/);
       assert.doesNotMatch(html.match(/<g class="piece-icon"[^>]*>/)[0], /transform=/);
     }
   }
@@ -317,18 +317,20 @@ test('archer token glyphs stay upright for both teams when the board perspective
   }
 });
 
-test('shields and banners keep the team leather when the board perspective flips', () => {
+test('all six ivory emblems keep the correct team leather when the board perspective flips', () => {
   const banner = (team, facingTeam) => renderTokenBody({ type: 'defenseLamp', facingTeam }, team)
-    .match(/class="token-art token-glyph"[^>]*href="(data:image\/svg\+xml;base64,[^"]+)"/)?.[1];
+    .match(/class="token-art token-ivory-emblem"[^>]*href="(data:image\/png;base64,[^"]+)"/)?.[1];
   assert.ok(banner(0, 0) && banner(1, 1));
   assert.notEqual(banner(0, 0), banner(1, 1));
   for (const [team, color] of [[0, 'blue'], [1, 'red']]) {
     assert.equal(banner(team, 1 - team), banner(team, team));
-    for (const facingTeam of [team, 1 - team]) {
-      const shield = renderTokenBody({ type: 'shield', facingTeam }, team);
-      assert.match(shield, new RegExp(`data-artwork="body-${color}-leather"`));
-      assert.match(shield, /data-artwork="type-shield-ivory"[^>]*href="data:image\/png;base64,/);
-      assert.doesNotMatch(shield, /token-type-color/);
+    for (const type of ['shield', 'archer', 'attackLamp', 'defenseLamp', 'scoutLamp', 'horn']) {
+      const suffix = type === 'defenseLamp' ? `-${color}` : '';
+      for (const facingTeam of [team, 1 - team]) {
+        const token = renderTokenBody({ type, facingTeam }, team);
+        assert.match(token, new RegExp(`data-artwork="body-${color}-leather"`));
+        assert.ok(token.includes(`data-artwork="type-${type}${suffix}-ivory" href="data:image/png;base64,`));
+      }
     }
   }
 });

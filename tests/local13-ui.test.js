@@ -6,7 +6,6 @@ import { DEFAULT_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, updateSavedBalanc
 import { analyze, effective, validateConfig, shieldCanRetreat, archerHasEdgeBonus } from '../dist/engine.js';
 import { alliedBonusDetails, unitAppearance, unitStatParts, auraKind, auraCircleMarkup } from '../dist/board-presentation.js';
 import { renderTokenBody, COMMANDER_ICON_PATH } from '../dist/token-presentation.js';
-import { TOKEN_GLYPHS } from '../dist/token-glyphs.js';
 import { renderUnitExamples } from '../dist/onboarding-units.js';
 import { createShowcaseBattle, renderShowcaseBattle } from '../dist/onboarding-showcase.js';
 
@@ -14,11 +13,9 @@ const app = fs.readFileSync(new URL('../dist/app.js', import.meta.url), 'utf8');
 const html = fs.readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
 const position = pieces => ({ pieces, turn: 0, ply: 0, winner: null });
 
-test('horn has a native white glyph on the established token body without a bitmap', () => {
+test('horn uses the ivory emblem on the blue leather body', () => {
   const markup = renderTokenBody({ type: 'horn', veteran: false }, 0);
-  assert.ok(markup.includes(TOKEN_GLYPHS.horn));
-  assert.match(markup, /data-artwork="type-horn" href="data:image\/svg\+xml;base64,/);
-  assert.match(markup, /class="token-type-color"[^>]*fill="#fff"/);
+  assert.match(markup, /class="token-art token-ivory-emblem" data-artwork="type-horn-ivory" href="data:image\/png;base64,/);
   assert.match(markup, /class="piece-icon" fill="none" stroke="#fff" stroke-width="1.6"/);
   assert.match(markup, /data-artwork="body-blue-leather"/);
   assert.doesNotMatch(markup, /undefined/);
@@ -97,9 +94,8 @@ test('commander reuses the established helmet and keeps the scout mechanics iden
   assert.equal(LABELS.scoutLamp, 'Командир');
   assert.ok(TYPES.includes('scoutLamp'));
   const markup = renderTokenBody({ type: 'scoutLamp', veteran: false }, 1);
-  assert.ok(markup.includes(TOKEN_GLYPHS.scoutLamp));
   assert.match(COMMANDER_ICON_PATH, /M3 9c0-4\.3 4-7 9-7/);
-  assert.match(markup, /data-artwork="type-scoutLamp" href="data:image\/svg\+xml;base64,/);
+  assert.match(markup, /data-artwork="type-scoutLamp-ivory" href="data:image\/png;base64,/);
   assert.match(app, /scoutLamp: COMMANDER_ICON_PATH/);
   assert.doesNotMatch(html, /[Рр]азведчик|бинокл/);
 });
