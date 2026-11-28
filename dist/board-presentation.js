@@ -55,10 +55,6 @@ export function boardMaterialMarkup({ outline, grid }) {
   return `<g class="board-material" aria-hidden="true" pointer-events="none">
     <defs>
       <path id="board-material-outline" d="${outline}"/>
-      <linearGradient id="board-ivory" x1="0%" y1="0%" x2="92%" y2="100%">
-        <stop stop-color="#faf6eb"/><stop offset=".48" stop-color="#f6efdf"/>
-        <stop offset=".83" stop-color="#f8f2e5"/><stop offset="1" stop-color="#f9f3e6"/>
-      </linearGradient>
       <pattern id="board-ivory-grain" width="180" height="180" patternUnits="userSpaceOnUse" patternTransform="rotate(-16)">
         <image href="${BOARD_IVORY_GRAIN}" width="180" height="180"/>
       </pattern>
@@ -68,7 +64,7 @@ export function boardMaterialMarkup({ outline, grid }) {
         <stop offset="1" stop-color="#a8a8a8"/>
       </linearGradient>
     </defs>
-    <use href="#board-material-outline" fill="url(#board-ivory)"/>
+    <use href="#board-material-outline" fill="#faf7ee"/>
     <use href="#board-material-outline" fill="url(#board-ivory-grain)" stroke="url(#board-metal)" stroke-width="1.4"/>
     <path d="${grid}" fill="none" stroke="#b9ac94" stroke-opacity=".67" stroke-width="1"/>
   </g>`;
