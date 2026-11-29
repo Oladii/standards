@@ -1,4 +1,4 @@
-import { TYPES, DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_SCOUT_CONFIG } from './rules.js';
+import { TYPES, DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, PREVIOUS_FILLED_WIDE_CONFIG, PREVIOUS_TWO_RANK_WIDE_CONFIG, PREVIOUS_SINGLE_RANK_WIDE_CONFIG, PREVIOUS_WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_SCOUT_CONFIG } from './rules.js';
 export const clone = value => JSON.parse(JSON.stringify(value));
 export const key = (q, r) => `${q},${r}`;
 const HEX_DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
@@ -515,14 +515,40 @@ function createDeployment(config, board) {
   const matchesFormation = preset => config.geometry === 'hex' && config.hexSideExtension === preset.hexSideExtension
     && config.size >= 4 + (config.deploymentOffset ?? 0) && config.centerArchers
     && Object.entries(preset.army).every(([field, value]) => army[field] === value);
-  if (matchesFormation(WIDE_PLAYTEST_CONFIG)) {
-    // Keep the existing forward ranks and place the additional combat units on the flanks.
-    for (let q = -3; q <= 5; q++) addPair('shield', q === 1 ? null : q < 1 ? 1 : 2, { q, r: -2 });
-    for (const q of [-3, -2, 0, 1, 2, 3, 5, 6]) addPair('archer', q <= 1 ? 1 : 2, { q, r: -3 });
-    for (const q of [-1, 4]) addPair('scoutLamp', null, { q, r: -3 });
-    for (const [q, type] of [[1, 'attackLamp'], [2, 'defenseLamp'], [3, 'horn']]) {
+  const shorterFrontRank = matchesFormation(WIDE_PLAYTEST_CONFIG);
+  const filledArcherRank = shorterFrontRank || matchesFormation(PREVIOUS_FILLED_WIDE_CONFIG);
+  if (filledArcherRank || matchesFormation(PREVIOUS_TWO_RANK_WIDE_CONFIG)) {
+    for (const r of [-2, -1]) {
+      const lastColumn = shorterFrontRank && r === -1 ? 5 : 6;
+      for (let q = -3; q <= lastColumn; q++) addPair('shield', q <= 1 ? 1 : 2, { q, r });
+    }
+    for (const q of [-2, -1, 0, 3, 4, 5, 6]) addPair('archer', q <= 1 ? 1 : 2, { q, r: -3 });
+    for (const q of [-1, 0, 5, 6]) addPair('archer', q <= 1 ? 1 : 2, { q, r: -4 });
+    // In screen order the blue rear line runs horn to drum, and the red line runs drum to horn.
+    for (const [q, type] of [[1, 'horn'], [2, 'scoutLamp'], [3, 'defenseLamp'], [4, 'attackLamp']]) {
       addPair(type, null, { q, r: -4 });
     }
+    if (filledArcherRank) {
+      addPair('archer', 1, { q: 1, r: -3 });
+      addPair('archer', 2, { q: 2, r: -3 });
+    }
+    return pieces;
+  }
+  const singleRankWideFormation = matchesFormation(PREVIOUS_SINGLE_RANK_WIDE_CONFIG);
+  if (singleRankWideFormation || matchesFormation(PREVIOUS_WIDE_PLAYTEST_CONFIG)) {
+    for (let q = -3; q <= 5; q++) addPair('shield', q === 1 ? null : q < 1 ? 1 : 2, { q, r: -2 });
+    const archerColumns = singleRankWideFormation ? [-2, -1, 0, 3, 4, 5] : [-3, -2, 0, 1, 2, 3, 5, 6];
+    for (const q of archerColumns) addPair('archer', q <= 1 ? 1 : 2, { q, r: -3 });
+    if (singleRankWideFormation) {
+      addPair('defenseLamp', null, { q: 1, r: -3 });
+      addPair('scoutLamp', null, { q: 2, r: -3 });
+    } else {
+      // Keep the original deployment and IDs for older presets.
+      for (const q of [-1, 4]) addPair('scoutLamp', null, { q, r: -3 });
+    }
+    addPair('attackLamp', null, { q: 1, r: -4 });
+    if (!singleRankWideFormation) addPair('defenseLamp', null, { q: 2, r: -4 });
+    addPair('horn', null, { q: 3, r: -4 });
     return pieces;
   }
   if (matchesFormation(SMALL_PLAYTEST_CONFIG)) {

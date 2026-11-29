@@ -111,11 +111,36 @@ export const DEFAULT_CONFIG = {
   "drumMoveAllies": true
 };
 
-export const WIDE_PLAYTEST_CONFIG = {
+export const PREVIOUS_SINGLE_RANK_WIDE_CONFIG = {
   ...DEFAULT_CONFIG,
   hexSideExtension: 3,
+  deploymentOffset: 1,
   nonStackingSupportAuras: true,
-  army: { ...DEFAULT_CONFIG.army, shields: 4, archers: 4, scoutLamps: 2 }
+  army: { ...DEFAULT_CONFIG.army, shields: 4, archers: 3 }
+};
+
+export const PREVIOUS_TWO_RANK_WIDE_CONFIG = {
+  ...PREVIOUS_SINGLE_RANK_WIDE_CONFIG,
+  army: { ...DEFAULT_CONFIG.army, shields: 5, archers: 3, centralShields: 0, rearShields: 10, rearArchers: 5 }
+};
+
+export const PREVIOUS_FILLED_WIDE_CONFIG = {
+  ...PREVIOUS_TWO_RANK_WIDE_CONFIG,
+  // Extend the ends while keeping the existing rows at the same width.
+  size: PREVIOUS_TWO_RANK_WIDE_CONFIG.size + 1,
+  hexSideExtension: PREVIOUS_TWO_RANK_WIDE_CONFIG.hexSideExtension - 1,
+  army: { ...PREVIOUS_TWO_RANK_WIDE_CONFIG.army, rearArchers: 7 }
+};
+
+export const WIDE_PLAYTEST_CONFIG = {
+  ...PREVIOUS_FILLED_WIDE_CONFIG,
+  army: { ...PREVIOUS_FILLED_WIDE_CONFIG.army, rearShields: 9 }
+};
+
+export const PREVIOUS_WIDE_PLAYTEST_CONFIG = {
+  ...PREVIOUS_SINGLE_RANK_WIDE_CONFIG,
+  deploymentOffset: 0,
+  army: { ...PREVIOUS_SINGLE_RANK_WIDE_CONFIG.army, archers: 4, scoutLamps: 2 }
 };
 
 export const SMALL_PLAYTEST_CONFIG = {

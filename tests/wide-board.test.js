@@ -2,12 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, cells, createGame, move, reachable, validateState } from '../dist/engine.js';
 import { alliedBonusDetails } from '../dist/board-presentation.js';
-import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG } from '../dist/rules.js';
+import { DEFAULT_CONFIG, PREVIOUS_FILLED_WIDE_CONFIG, PREVIOUS_TWO_RANK_WIDE_CONFIG, WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG } from '../dist/rules.js';
 import { classifyPosition, prepareStartPosition } from '../dist/start-position.js';
 
 const config = WIDE_PLAYTEST_CONFIG;
 const board = cells(config);
-const standard = createGame(DEFAULT_CONFIG);
 
 test('small field trims both sides and deploys the compact formation on the same front rows', () => {
   const smallBoard = cells(SMALL_PLAYTEST_CONFIG), original = cells(DEFAULT_CONFIG);
@@ -26,51 +25,37 @@ test('small field trims both sides and deploys the compact formation on the same
   assert.equal(state.pieces.length, 20);
 });
 
-test('each row loses two hexes per side from the 21-hex board', () => {
-  const widerBoard = cells({ ...config, hexSideExtension: 5 });
-  for (let r = -config.size; r <= config.size; r++) {
-    const widerRow = widerBoard.filter(cell => cell.r === r);
-    const row = board.filter(cell => cell.r === r);
-    assert.deepEqual(row, widerRow.slice(2, -2));
-  }
+test('the large field adds a row at each end and preserves every existing cell', () => {
+  assert.deepEqual(board.filter(cell => Math.abs(cell.r) < 6), cells(PREVIOUS_TWO_RANK_WIDE_CONFIG));
+  assert.equal(board.filter(cell => cell.r === -6).length, 11);
+  assert.equal(board.filter(cell => cell.r === 6).length, 11);
   assert.equal(board.filter(cell => cell.r === 0).length, 17);
-  assert.equal(board.length, 157);
+  assert.equal(board.length, 179);
 });
 
-test('both armies retain the combat ranks and gain a mirrored rear support line', () => {
+test('the large armies have two shield ranks and opposite rear support orders', () => {
   const state = createGame(config);
   assert.equal(classifyPosition(state, config), 'default');
   assert.deepEqual(validateState(state, config), state);
+  const row = (team, r) => state.pieces.filter(piece => piece.team === team && piece.r === r)
+    .sort((a, b) => a.q - b.q).map(({ q, type }) => [q, type]);
+  assert.deepEqual(row(1, 2), Array.from({ length: 9 }, (_, i) => [i - 5, 'shield']));
+  assert.deepEqual(row(1, 3), Array.from({ length: 10 }, (_, i) => [i - 6, 'shield']));
+  assert.deepEqual(row(1, 4), Array.from({ length: 9 }, (_, i) => [i - 6, 'archer']));
+  assert.deepEqual(row(1, 5), [[-6, 'archer'], [-5, 'archer'], [-4, 'attackLamp'], [-3, 'defenseLamp'],
+    [-2, 'scoutLamp'], [-1, 'horn'], [0, 'archer'], [1, 'archer']]);
+  for (const r of [2, 3, 4, 5]) {
+    assert.deepEqual(row(0, -r), row(1, r).reverse().map(([q, type]) => [q === 0 ? 0 : -q, type]));
+  }
+  assert.equal(state.pieces.length, 72);
+  const previous = createGame(PREVIOUS_FILLED_WIDE_CONFIG);
+  const survivors = previous.pieces.filter(piece => !(Math.abs(piece.q) === 6 && Math.abs(piece.r) === 2));
+  assert.deepEqual(state.pieces.map(({ id, ...piece }) => piece), survivors.map(({ id, ...piece }) => piece));
   for (const team of [0, 1]) {
-    const side = state.pieces.filter(piece => piece.team === team);
-    const oldSide = standard.pieces.filter(piece => piece.team === team);
-    const towardCenter = team === 0 ? 1 : -1;
-    for (const [type, count] of [['shield', 9], ['archer', 8], ['scoutLamp', 2], ['attackLamp', 1], ['horn', 1], ['defenseLamp', 1]]) {
-      assert.equal(side.filter(piece => piece.type === type).length, count);
-    }
-    const byQ = (a, b) => a.q - b.q;
-    const oldShields = oldSide.filter(piece => piece.type === 'shield').sort(byQ);
-    const shields = side.filter(piece => piece.type === 'shield').sort(byQ);
-    assert.ok(shields.every(piece => piece.r === oldShields[0].r));
-    assert.deepEqual(shields.slice(2, -2).map(piece => piece.q), oldShields.map(piece => piece.q));
-    assert.deepEqual(shields.map(piece => piece.q), Array.from({ length: 9 }, (_, i) => oldShields[0].q - 2 + i));
-
-    const archerRow = side.filter(piece => ['archer', 'scoutLamp'].includes(piece.type)).sort(byQ);
-    assert.ok(archerRow.every(piece => piece.r === -3 * towardCenter));
-    assert.ok(archerRow.every((piece, i) => piece.q === archerRow[0].q + i));
-    assert.deepEqual(archerRow.map(piece => piece.type), [
-      'archer', 'archer', 'scoutLamp', 'archer', 'archer', 'archer', 'archer', 'scoutLamp', 'archer', 'archer'
-    ]);
-    for (const { q, r } of oldSide.filter(piece => ['scoutLamp', 'defenseLamp'].includes(piece.type))) {
-      assert.ok(archerRow.some(piece => piece.type === 'archer' && piece.q === q && piece.r === r));
-    }
-    assert.equal(Math.max(...side.map(piece => piece.r * towardCenter)), -2);
-    const flag = side.find(piece => piece.type === 'defenseLamp');
-    assert.equal(flag.r, oldSide.find(piece => piece.type === 'defenseLamp').r - towardCenter);
-    assert.equal(flag.q + flag.r / 2, 0);
-    const support = side.filter(piece => piece.r === flag.r).sort((a, b) => (a.q - b.q) * towardCenter);
-    assert.deepEqual(support.map(piece => [piece.q * towardCenter - flag.q * towardCenter, piece.type]),
-      [[-1, 'attackLamp'], [0, 'defenseLamp'], [1, 'horn']]);
+    const r = team === 0 ? -5 : 5;
+    const rear = board.filter(cell => cell.r === r).slice(2, -2);
+    assert.deepEqual(row(team, r).map(([q]) => q), rear.map(cell => cell.q));
+    assert.deepEqual(row(team, Math.sign(r) * 6), []);
     assert.equal(prepareStartPosition(state, config, team).turn, team);
   }
 });

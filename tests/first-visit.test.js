@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance } from '../dist/rules.js';
+import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, PREVIOUS_WIDE_PLAYTEST_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance } from '../dist/rules.js';
 import { clone, cells, createGame, validateConfig, validateState, analyze, reachable, shieldCanRetreat, inspectCell } from '../dist/engine.js';
 import { DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, readBotDifficulty } from '../dist/bot-client.js';
 import { classifyPosition, prepareStartPosition } from '../dist/start-position.js';
@@ -214,8 +214,9 @@ test('malformed, empty and unavailable storage start a game with defaults', () =
 });
 
 test('older large-field saves retain their board and default to large for the next game', () => {
-  const config = WIDE_PLAYTEST_CONFIG;
+  const config = PREVIOUS_WIDE_PLAYTEST_CONFIG;
   const state = { ...createGame(config), ply: 3 };
+  assert.equal(state.pieces.filter(piece => piece.type === 'scoutLamp').length, 4);
   const saved = savedSetup({ config, state, gamePhase: 'playing' });
   const ui = boot({ raw: JSON.stringify(saved) });
   assert.deepEqual(ui.read('state'), state);
