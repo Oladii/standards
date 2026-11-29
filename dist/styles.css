@@ -87,6 +87,10 @@ select{font-size:11px}
 .cell{cursor:pointer;outline:none}
 .cell.draggable{cursor:grab;touch-action:none}
 #board.is-dragging,#board.is-dragging .cell{cursor:grabbing;user-select:none}
+.board-wrap.camera-zoomed{overflow:hidden;overscroll-behavior:contain}
+.board-wrap.camera-zoomed #board{overflow:hidden;cursor:grab}
+.camera-zoomed #board .cell:not(.draggable){cursor:grab}
+.board-wrap.camera-panning #board,.board-wrap.camera-panning #board .cell{cursor:grabbing}
 .piece.drag-origin{visibility:hidden}
 .drag-token{pointer-events:none}
 .tile{fill:var(--tile-default);stroke:#d9d9cb;stroke-width:1.3;stroke-linejoin:round}

@@ -21,7 +21,7 @@ function setup() {
       focus() { context.document.activeElement = cell; context.hoverCell({ target: cell }); } });
     return nodes.get(selector);
   };
-  const context = vm.createContext({ tableRattle: null, boardDrag: null, config, state, report: analyze(state, config), selected: null, hover: null, inspection: null,
+  const context = vm.createContext({ tableRattle: null, boardDrag: null, boardCamera: null, config, state, report: analyze(state, config), selected: null, hover: null, inspection: null,
     boardFocus: '0,1', restoringBoardFocus: false, fieldView: null, movement: null, combat: null, currentDeaths: [],
     available: [], editor: false, playMode: 'local', humanTeam: 0, gamePhase: 'playing', reviewingTurn: false,
     TEAM_NAMES, LABELS, cells, key, shieldCanRetreat, archerHasEdgeBonus, inspectCell, renderDamageArrows, inspectionDamageArrows, damageArrowMarkers, ICON_PATHS: {},

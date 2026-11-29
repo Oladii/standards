@@ -17,6 +17,7 @@ import { bindButtonSounds, GameAudio } from './audio.js';
 import { TableKnocks } from './table-knocks.js';
 import { TableRattle } from './table-rattle.js';
 import { BoardDrag } from './board-drag.js';
+import { BoardCamera } from './board-camera.js';
 const $ = selector => document.querySelector(selector);
 const gameAudio = new GameAudio();
 const BATTLE_INTRO_DURATION = 1000;
@@ -119,6 +120,7 @@ const ROOM_STORAGE = 'trows-online-room-v1';
 let roomSession = null, roomView = null, roomLocalGame = null, roomTarget = null, roomSnapshot = null, roomConnecting = false, roomLeaving = false, roomError = '';
 let roomMovePreview = null;
 let boardDrag = null;
+let boardCamera = null;
 let roomWantsFirst = true;
 const roomFirstMoveNotices = new Set();
 const botRunner = new BotRunner();
@@ -598,7 +600,9 @@ function boardMarkup(restoredIds) {
   const restoreFocus = $('#board').contains(document.activeElement) && document.activeElement?.hasAttribute('data-cell');
   const state = visibleState();
   const board = cells(config), points = board.map(point), minX = Math.min(...points.map(p => p.x)) - 37, maxX = Math.max(...points.map(p => p.x)) + 37, minY = Math.min(...points.map(p => p.y)) - 40, maxY = Math.max(...points.map(p => p.y)) + 40;
-  $('#board').setAttribute('viewBox', `${minX} ${minY} ${maxX - minX} ${maxY - minY}`);
+  const boardBounds = { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+  if (boardCamera) boardCamera.setBounds(boardBounds);
+  else $('#board').setAttribute('viewBox', `${boardBounds.x} ${boardBounds.y} ${boardBounds.width} ${boardBounds.height}`);
   const occupied = new Map(state.pieces.map(p => [key(p.q, p.r), p])), destinations = new Set(available.map(c => key(c.q, c.r)));
   const selectedPiece = state.pieces.find(p => p.id === selected);
   const turn = movement?.piece.team ?? state.turn;
@@ -1109,7 +1113,7 @@ $('#board').addEventListener('keydown', event => {
   }
 });
 function hoverCell(event) {
-  if (boardDrag?.active) return;
+  if (boardDrag?.active || boardCamera?.active) return;
   if (restoringBoardFocus || combat || movement) return;
   const c = event.target.closest('[data-cell]'), k = c?.dataset.cell;
   if (event.type === 'pointermove' && event.pointerType !== 'touch') gameAudio.hover(k ? `board:${k}` : null);
@@ -1773,12 +1777,17 @@ boardDrag = new BoardDrag({ board: $('#board'), canStart: draggablePiece,
   preview: previewDraggedPiece,
   finish: clearHover
 });
+boardCamera = new BoardCamera({ board: $('#board'), surface: $('.board-wrap'),
+  canZoom: () => !boardDrag?.gesture && !tableRattle?.active && !$('dialog[open]') && !docGuideOpen(),
+  canPan: event => !boardDrag?.gesture && !tableRattle?.active && !$('dialog[open]') && !docGuideOpen()
+    && !draggablePiece(event.target.closest('[data-cell]')?.dataset.cell),
+  onPan: clearHover });
 tableRattle = new TableRattle({ surface: $('.board-wrap'), board: $('#board'), onFinish: queueBot,
   onDisappear: () => gameAudio.play('remove') });
 tableKnocks = new TableKnocks({ surface: $('.board-wrap'), board: $('#board'), audio: gameAudio,
   onShake: () => tableRattle.start(),
   canShake: () => !tableRattle.active,
-  canKnock: () => ready && gamePhase === 'playing' && !editor && !reviewingTurn && !reviewLoading
+  canKnock: () => !boardCamera?.zoomed && ready && gamePhase === 'playing' && !editor && !reviewingTurn && !reviewLoading
     && !roomMovePreview && !movement && !combat && !currentDeaths.length && !isBotTurn() && !botRunner.active
     && !hint?.pending && !document.hidden && !$('dialog[open]') && $('#rules-dialog')?.hidden !== false });
 createGuideController({ onAnalytics:(type,extra) => { browserAnalytics.event(type,extra); queueMicrotask(trackGameTime); }, icons: ICON_PATHS, renderBadges: unitBadges, audio: gameAudio,

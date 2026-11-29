@@ -111,6 +111,10 @@ select{font-size:11px}
 .cell{cursor:pointer;outline:none}
 .cell.draggable{cursor:grab;touch-action:none}
 #board.is-dragging,#board.is-dragging .cell{cursor:grabbing;user-select:none}
+.board-wrap.camera-zoomed{overflow:hidden;overscroll-behavior:contain}
+.board-wrap.camera-zoomed #board{overflow:hidden;cursor:grab}
+.camera-zoomed #board .cell:not(.draggable){cursor:grab}
+.board-wrap.camera-panning #board,.board-wrap.camera-panning #board .cell{cursor:grabbing}
 .piece.drag-origin{visibility:hidden}
 .drag-token{pointer-events:none}
 .tile{fill:var(--tile-default);stroke:#d9d9cb;stroke-width:1.3;stroke-linejoin:round}
@@ -1693,7 +1697,7 @@ body.mobile-game dialog:not(#first-move-dialog)[open]{box-sizing:border-box;posi
           <p class="muted tiny">Нажми на фигуру и пустую клетку, чтобы переставить её. Палитра добавляет фигуры, ластик удаляет. «Рассчитать» проверяет бой один раз.</p>
           <button id="editor-done" class="button primary full">Готово</button>
         </div>
-        <div class="panel-footer"><div id="sound-control"><button id="sound-toggle" class="button subtle" type="button" aria-label="Громкость" aria-expanded="false" aria-controls="sound-scale" data-muted="false" title="Громкость: 50%"><span data-sound-icon="on" aria-hidden="true"></span><span data-sound-icon="off" aria-hidden="true"></span><span data-sound-icon="close" aria-hidden="true"></span></button><div id="sound-scale" hidden><input id="sound-volume" type="range" min="0" max="100" step="1" value="50" aria-label="Громкость"><output id="sound-value" for="sound-volume">50%</output></div></div><span class="version" id="app-version"><span><span id="version-number" data-rules-version="0.1.161">0.1.169</span><span id="version-channel"></span></span><span id="version-build" data-built-at="2026-11-29T00:01:42.819Z">29.11.2026</span></span></div>
+        <div class="panel-footer"><div id="sound-control"><button id="sound-toggle" class="button subtle" type="button" aria-label="Громкость" aria-expanded="false" aria-controls="sound-scale" data-muted="false" title="Громкость: 50%"><span data-sound-icon="on" aria-hidden="true"></span><span data-sound-icon="off" aria-hidden="true"></span><span data-sound-icon="close" aria-hidden="true"></span></button><div id="sound-scale" hidden><input id="sound-volume" type="range" min="0" max="100" step="1" value="50" aria-label="Громкость"><output id="sound-value" for="sound-volume">50%</output></div></div><span class="version" id="app-version"><span><span id="version-number" data-rules-version="0.1.161">0.1.170</span><span id="version-channel"></span></span><span id="version-build" data-built-at="2026-11-29T00:19:08.409Z">29.11.2026</span></span></div>
       </aside>
       <div class="arena-column">
         <div id="update-notice" class="update-notice" role="status" hidden>Доступно обновление игры.
@@ -5258,6 +5262,97 @@ class BoardDrag {
   destroy() { this.cancel(); for (const remove of this.listeners) remove(); }
 }
 
+// Presentation only: SVG coordinates and game state stay unchanged.
+class BoardCamera {
+  constructor({ board, surface, canPan = () => true, canZoom = () => true, onPan = () => {} }) {
+    Object.assign(this, { board, surface, canPan, canZoom, onPan });
+    this.doc = board.ownerDocument; this.win = this.doc.defaultView;
+    this.listeners = [];
+    const listen = (target, type, fn, options) => {
+      target.addEventListener(type, fn, options);
+      this.listeners.push(() => target.removeEventListener(type, fn, options));
+    };
+    listen(surface, 'wheel', event => this.wheel(event), { passive: false });
+    listen(this.doc, 'pointerdown', event => this.down(event), true);
+    listen(this.win, 'pointermove', event => this.move(event), { passive: false });
+    listen(this.win, 'pointerup', event => { if (event.pointerId === this.gesture?.id) this.cancel(); });
+    listen(this.win, 'pointercancel', event => { if (event.pointerId === this.gesture?.id) this.cancel(); });
+    listen(board, 'lostpointercapture', event => { if (event.pointerId === this.gesture?.id) this.cancel(); });
+    for (const type of ['blur', 'pagehide', 'resize']) listen(this.win, type, () => this.cancel());
+    listen(this.doc, 'visibilitychange', () => { if (this.doc.hidden) this.cancel(); });
+    listen(this.doc, 'keydown', event => { if (event.key === 'Escape') this.cancel(); }, true);
+    listen(this.doc, 'click', event => {
+      if (this.suppressClick && event.detail > 0) {
+        this.suppressClick = false; event.preventDefault(); event.stopImmediatePropagation();
+      }
+    }, true);
+  }
+  get active() { return Boolean(this.gesture?.moved); }
+  get zoomed() { return Boolean(this.base && this.view.width < this.base.width - .001); }
+  setBounds(bounds) {
+    if (!this.base || Object.keys(bounds).some(key => bounds[key] !== this.base[key])) {
+      this.cancel(); this.base = { ...bounds }; this.view = { ...bounds };
+    }
+    this.paint();
+  }
+  paint() {
+    if (!this.view) return;
+    const { base, view } = this;
+    view.x = Math.max(base.x, Math.min(base.x + base.width - view.width, view.x));
+    view.y = Math.max(base.y, Math.min(base.y + base.height - view.height, view.y));
+    this.board.setAttribute('viewBox', `${view.x} ${view.y} ${view.width} ${view.height}`);
+    this.surface.classList.toggle('camera-zoomed', this.zoomed);
+  }
+  location(x, y, matrix = this.board.getScreenCTM()?.inverse()) {
+    if (!matrix) return null;
+    const point = this.board.createSVGPoint(); point.x = x; point.y = y;
+    return point.matrixTransform(matrix);
+  }
+  wheel(event) {
+    if (!this.base || this.gesture || !this.canZoom() || !event.deltaY) return;
+    const anchor = this.location(event.clientX, event.clientY);
+    if (!anchor) return;
+    event.preventDefault();
+    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? this.surface.clientHeight : 1);
+    const zoom = Math.max(1, Math.min(4, this.base.width / this.view.width * Math.exp(-Math.max(-500, Math.min(500, delta)) * .002)));
+    const ratio = this.base.width / zoom / this.view.width;
+    this.view = { x: anchor.x - (anchor.x - this.view.x) * ratio,
+      y: anchor.y - (anchor.y - this.view.y) * ratio,
+      width: this.base.width / zoom, height: this.base.height / zoom };
+    this.paint();
+  }
+  down(event) {
+    if (this.gesture) return;
+    this.suppressClick = false;
+    if (!this.zoomed || event.button !== 0 || event.pointerType !== 'mouse' || event.isPrimary === false
+      || event.defaultPrevented || !this.surface.contains(event.target) || !this.canPan(event)) return;
+    const matrix = this.board.getScreenCTM()?.inverse();
+    const point = this.location(event.clientX, event.clientY, matrix);
+    if (point) this.gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, point, matrix, view: { ...this.view }, moved: false };
+  }
+  move(event) {
+    const gesture = this.gesture;
+    if (!gesture || event.pointerId !== gesture.id) return;
+    if (!gesture.moved && Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) < 6) return;
+    event.preventDefault();
+    if (!gesture.moved) {
+      gesture.moved = true; this.suppressClick = true;
+      this.surface.classList.add('camera-panning'); this.board.setPointerCapture?.(gesture.id);
+      this.onPan();
+    }
+    const point = this.location(event.clientX, event.clientY, gesture.matrix);
+    this.view = { ...gesture.view, x: gesture.view.x + gesture.point.x - point.x,
+      y: gesture.view.y + gesture.point.y - point.y };
+    this.paint();
+  }
+  cancel() {
+    const gesture = this.gesture; this.gesture = null;
+    this.surface.classList.remove('camera-panning');
+    if (gesture && this.board.hasPointerCapture?.(gesture.id)) this.board.releasePointerCapture(gesture.id);
+  }
+  destroy() { this.cancel(); this.listeners.forEach(remove => remove()); }
+}
+
 const unitPiece=(id,type,team,q,r)=>({id,type,team,q,r});
 
 function badgeExamples(){
@@ -6561,6 +6656,7 @@ const ROOM_STORAGE = 'trows-online-room-v1';
 let roomSession = null, roomView = null, roomLocalGame = null, roomTarget = null, roomSnapshot = null, roomConnecting = false, roomLeaving = false, roomError = '';
 let roomMovePreview = null;
 let boardDrag = null;
+let boardCamera = null;
 let roomWantsFirst = true;
 const roomFirstMoveNotices = new Set();
 const botRunner = new BotRunner();
@@ -7051,7 +7147,9 @@ function boardMarkup(restoredIds) {
   // Fit the board to the mobile frame, including the metal rim.
   const mobilePadX = (maxX - minX) * .01177;
   const mobileTop = minY + (config.geometry === 'hex' ? 5 : 8.5);
-  $('#board').setAttribute('viewBox', `${minX - mobilePadX} ${mobileTop} ${maxX - minX + 2 * mobilePadX} ${maxY - mobileTop}`);
+  const boardBounds = { x: minX - mobilePadX, y: mobileTop, width: maxX - minX + 2 * mobilePadX, height: maxY - mobileTop };
+  if (boardCamera) boardCamera.setBounds(boardBounds);
+  else $('#board').setAttribute('viewBox', `${boardBounds.x} ${boardBounds.y} ${boardBounds.width} ${boardBounds.height}`);
   const occupied = new Map(state.pieces.map(p => [key(p.q, p.r), p])), destinations = new Set(available.map(c => key(c.q, c.r)));
   const selectedPiece = state.pieces.find(p => p.id === selected);
   const turn = movement?.piece.team ?? state.turn;
@@ -7554,7 +7652,7 @@ $('#board').addEventListener('keydown', event => {
   }
 });
 function hoverCell(event) {
-  if (boardDrag?.active) return;
+  if (boardDrag?.active || boardCamera?.active) return;
   if (restoringBoardFocus || combat || movement) return;
   const c = event.target.closest('[data-cell]'), k = c?.dataset.cell;
   if (event.type === 'pointermove' && event.pointerType !== 'touch') gameAudio.hover(k ? `board:${k}` : null);
@@ -8198,7 +8296,7 @@ tableRattle = new TableRattle({ surface: $('.board-wrap'), board: $('#board'), o
 tableKnocks = new TableKnocks({ surface: $('.board-wrap'), board: $('#board'), audio: gameAudio,
   onShake: () => tableRattle.start(),
   canShake: () => !tableRattle.active,
-  canKnock: () => ready && gamePhase === 'playing' && !editor && !reviewingTurn && !reviewLoading
+  canKnock: () => !boardCamera?.zoomed && ready && gamePhase === 'playing' && !editor && !reviewingTurn && !reviewLoading
     && !roomMovePreview && !movement && !combat && !currentDeaths.length && !isBotTurn() && !botRunner.active
     && !hint?.pending && !document.hidden && !$('dialog[open]') && $('#rules-dialog')?.hidden !== false });
 createGuideController({ onAnalytics:(type,extra) => { browserAnalytics.event(type,extra); queueMicrotask(trackGameTime); }, icons: ICON_PATHS, renderBadges: unitBadges, audio: gameAudio,

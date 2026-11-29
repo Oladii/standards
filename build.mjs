@@ -23,6 +23,7 @@ const audio = await read('audio.js');
 const tableKnocksSource = await read('table-knocks.js');
 const tableRattleSource = await read('table-rattle.js');
 const boardDragSource = await read('board-drag.js');
+const boardCameraSource = await read('board-camera.js');
 const startupSource = await read('startup.js');
 const [sourceHtml, css, rules, engine, defensiveSelection, formationStrategy, bot, worker, client, startChoices, startPosition, moveAnimation, gameArchive, browserAnalytics, boardPresentation, onboardingUnits, onboardingShowcase, boardNavigation, newGameRefresh, hint, guideController, app] = await Promise.all(['index.html', 'styles.css', 'rules.js', 'engine.js', 'defensive-selection.mjs', 'formation-strategy.mjs', 'bot.js', 'bot-worker.js', 'bot-client.js', 'start-preferences.js', 'start-position.js', 'move-animation.js', 'game-archive.js', 'browser-analytics.js', 'board-presentation.js', 'onboarding-units.js', 'onboarding-showcase.js', 'board-navigation.js', 'new-game-refresh.js', 'hint.js', 'guide-controller.js', 'app.js'].map(read));
 const { version } = JSON.parse(await fs.readFile(root + 'package.json', 'utf8'));
@@ -36,7 +37,7 @@ const html = sourceHtml.replace(/(<span id="version-number"[^>]*>)[^<]*(<\/span>
 const strip = code => code.replace(/^import .*?;\n/gm, '').replace(/^export /gm, '');
 const [multiplayerClient, multiplayerSession] = await Promise.all(['multiplayer-client.js', 'multiplayer-session.js'].map(read));
 const inlineBoardPresentation = boardPresentation.replace('./board-ivory.webp', await dataUrl('board-ivory.webp', 'image/webp'));
-const script = artwork => [rules, engine, client, startChoices, startPosition, moveAnimation, gameArchive, browserAnalytics, artwork, tokenPresentation, inlineBoardPresentation, audioAssets, audio, tableKnocksSource, tableRattleSource, boardDragSource, onboardingUnits, onboardingShowcase, boardNavigation, newGameRefresh, hint, guideController, multiplayerClient, multiplayerSession, app].map(strip).join('\n').replaceAll('</script', '<\\/script');
+const script = artwork => [rules, engine, client, startChoices, startPosition, moveAnimation, gameArchive, browserAnalytics, artwork, tokenPresentation, inlineBoardPresentation, audioAssets, audio, tableKnocksSource, tableRattleSource, boardDragSource, boardCameraSource, onboardingUnits, onboardingShowcase, boardNavigation, newGameRefresh, hint, guideController, multiplayerClient, multiplayerSession, app].map(strip).join('\n').replaceAll('</script', '<\\/script');
 const workerSource = JSON.stringify([rules, engine, defensiveSelection, formationStrategy, bot, worker].map(strip).join('\n')).replaceAll('<', '\\u003c');
 // Published standalone pages use the hosted API; the development page keeps its local API.
 const publicRoomEndpoint = html.match(/<meta name="game-archive-endpoint" content="([^"]+)">/)?.[1];
