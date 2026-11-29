@@ -1,4 +1,4 @@
-const MAX_ZOOMED_TOKEN_SIZE = 64; // CSS pixels
+const MAX_ZOOMED_TOKEN_SIZE = 128; // CSS pixels
 
 // Presentation only: SVG coordinates and game state stay unchanged.
 export class BoardCamera {

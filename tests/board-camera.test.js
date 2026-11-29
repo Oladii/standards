@@ -46,12 +46,12 @@ function setup({ frameWidth = 2000 } = {}) {
 }
 const near = (a, b) => assert.ok(Math.abs(a - b) < .00001, `${a} != ${b}`);
 
-test('wheel anchors to the cursor, preserves aspect and stops at 64 screen pixels per token', () => {
+test('wheel anchors to the cursor, preserves aspect and stops at 128 screen pixels per token', () => {
   const ui = setup(); assert.equal(ui.wheel().defaultPrevented, true);
   let view = ui.view(); near(view.x + .2 * view.width, 200); near(view.y + .2 * view.height, 160);
   near(view.width / view.height, 1.25); assert.ok(ui.camera.zoomed);
   for (let i = 0; i < 20; i++) ui.wheel();
-  near(ui.tokenPixels(), 64);
+  near(ui.tokenPixels(), 128);
   assert.equal(ui.wheel().defaultPrevented, undefined);
   for (let i = 0; i < 20; i++) ui.wheel({ deltaY: 500 });
   assert.deepEqual(ui.view(), ui.bounds); assert.equal(ui.camera.zoomed, false);
@@ -60,12 +60,12 @@ test('different fit scales reach the same token size and resize respects the cap
   for (const frameWidth of [1200, 2000, 3000]) {
     const ui = setup({ frameWidth });
     for (let i = 0; i < 10; i++) ui.wheel();
-    near(ui.tokenPixels(), 64);
+    near(ui.tokenPixels(), 128);
   }
   const ui = setup();
   for (let i = 0; i < 4; i++) ui.wheel();
-  ui.resize(3000); near(ui.tokenPixels(), 64);
-  ui.resize(4500);
+  ui.resize(3000); near(ui.tokenPixels(), 128);
+  ui.resize(9000);
   assert.deepEqual(ui.view(), ui.bounds);
   assert.equal(ui.wheel().defaultPrevented, undefined);
 });
