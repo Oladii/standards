@@ -85,6 +85,22 @@ export class BoardCamera {
       width: this.base.width / zoom, height: this.base.height / zoom };
     this.paint();
   }
+  frame(points) {
+    if (!this.zoomed || !points.length) return;
+    const { base, view } = this;
+    const padding = this.tokenSize * .6;
+    const left = Math.max(base.x, Math.min(...points.map(p => p.x)) - padding);
+    const right = Math.min(base.x + base.width, Math.max(...points.map(p => p.x)) + padding);
+    const top = Math.max(base.y, Math.min(...points.map(p => p.y)) - padding);
+    const bottom = Math.min(base.y + base.height, Math.max(...points.map(p => p.y)) + padding);
+    if (left >= view.x && right <= view.x + view.width && top >= view.y && bottom <= view.y + view.height) return;
+
+    const scale = Math.max(1, (right - left) / view.width, (bottom - top) / view.height);
+    const width = Math.min(base.width, view.width * scale), height = Math.min(base.height, view.height * scale);
+    this.cancel();
+    this.view = { x: (left + right - width) / 2, y: (top + bottom - height) / 2, width, height };
+    this.paint();
+  }
   down(event) {
     if (this.gesture) return;
     this.suppressClick = false;

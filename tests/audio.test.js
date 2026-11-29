@@ -351,7 +351,7 @@ test('main presentation emits one movement cue for human/bot path and reduced mo
   }
   for(const instant of [false,true]) {
     let cues=0,finishes=0,visuals=0;
-    const ctx=vm.createContext({movement:null,cancelMovement(){},movementPath,
+    const ctx=vm.createContext({movement:null,playMode:'local',cancelMovement(){},movementPath,
       inspectCell:()=>({report:new Map()}),analyze(){},point:p=>p,createMovementPlan:()=>({duration:260}),
       matchMedia:()=>({matches:instant}),gameAudio:{movement(){cues++;return {finish(){finishes++;}};}},
       render(){},presentKills(){},moveAnimator:{start(){visuals++;}}});

@@ -218,6 +218,7 @@ const moveAnimator = new MovementAnimator(frame => {
 const combatAnimator = new CombatAnimator((phase, frame) => {
   if (!combat) return;
   const previousPhase = combat.phase;
+  const previousGroup = combat.groupIndex;
   if (phase === 'idle') {
     if (reviewTurn?.battle) {
       combat.phase = 'review';
@@ -228,6 +229,9 @@ const combatAnimator = new CombatAnimator((phase, frame) => {
   else {
     combat.phase = phase;
     combat.groupIndex = frame.groupIndex; combat.arrowCount = frame.arrowCount;
+    if (boardCamera?.zoomed && (phase === 'dimming' || phase === 'deaths' || frame.groupIndex !== previousGroup)) {
+      boardCamera.frame(combat.groups[frame.groupIndex].deaths.map(point));
+    }
     if (phase === 'deaths') {
       combat.activeDeaths = combat.groups[frame.groupIndex].deaths;
       if (combat.activeDeaths.length) combat.stopRemoval = gameAudio.play('remove');
@@ -449,6 +453,8 @@ function presentMove(before, action, deaths, preview = null) {
   if (preview) { roomMovePreview = preview; preview.position = forecast.position; preview.forecast = forecast; }
   if (route.length < 2) { completeMovementPresentation({ before, forecast, deaths, preview }); return; }
   const plan = createMovementPlan(route.map(point));
+  const opponentMove = playMode === 'bot' ? piece.team !== humanTeam : playMode === 'online' && !preview && piece.team !== roomView?.selfSeat;
+  if (opponentMove) boardCamera?.frame(plan.points);
   const instant = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const sound = gameAudio.movement(route, before.state.pieces, plan.duration, { instant });
   if (instant) { completeMovementPresentation({ before, forecast, deaths, sound, preview }); return; }

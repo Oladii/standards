@@ -96,10 +96,11 @@ function presentationHarness(mode='local') {
   const config=structuredClone(DEFAULT_CONFIG), before={config,log:[],state:position([piece('mover','archer',0,0,0),piece('enemy','archer',1,1,1),piece('spectator','shield',1,-4,2),piece('ally-spectator','shield',0,4,-2)])};
   const action={id:'mover',from:{q:0,r:0},to:{q:0,r:1}}, result=move(before.state,config,action.id,action.to);
   const forecast=inspectCell(before.state,config,action.to,action.id), time=clock(), snapshots=[];
-  let botStarts=0;const sounds=[], movementSounds=[];
+  let botStarts=0;const sounds=[], movementSounds=[], cameraFrames=[];
   const context=vm.createContext({tableRattle:null,battleIntro:null,config,state:result.state,combat:null,roomMovePreview: null, movement:null,currentDeaths:[],reviewTurn: null, reviewLoading: false, reviewRequest: 0, reviewingTurn: false,lastTurn:null,gamePhase:'playing',editor:false,playMode:mode,humanTeam:0,
     ready:true,botIssue:'',botSuspended:false,botTimer:null,botRunner:{active:false},$:()=>null,lethalAttackPresentation,analyze,inspectCell,selected:null,fieldView:null,history:[],
     movementPath,createMovementPlan,matchMedia:()=>({matches:false}),point:({q,r})=>({x:q*50,y:r*50}),
+    boardCamera: { zoomed: true, frame(points) { cameraFrames.push(structuredClone(points)); } },
     gameAudio:{
       play(name){sounds.push(name);return ()=>{};},
       movement(route, pieces, duration, options) {
@@ -115,10 +116,10 @@ function presentationHarness(mode='local') {
     },
     CombatAnimator:class extends CombatAnimator{constructor(onPhase,onFrame){super(onPhase,onFrame,time);}},
     render(){snapshots.push({phase:context.combat?.phase||'idle',state:structuredClone(context.visibleState())});context.queueBot();}});
-  for(const name of ['currentSnapshot','visibleState','isBotTurn','humanCanMove','queueBot','presentKills','reviewBattle','canReviewPrevious','hasPreviousReview','canStepReview','localReviewTurn','showReview','stepReview','cancelMovement','completeMovementPresentation'])vm.runInContext(declaration(name),context);
+  for(const name of ['currentSnapshot','visibleState','isBotTurn','humanCanMove','queueBot','presentMove','presentKills','reviewBattle','canReviewPrevious','hasPreviousReview','canStepReview','localReviewTurn','showReview','stepReview','cancelMovement','completeMovementPresentation'])vm.runInContext(declaration(name),context);
   const start=source.indexOf('const moveAnimator = new MovementAnimator('),end=source.indexOf('function toast(',start);
   vm.runInContext(source.slice(start,end),context);
-  return {context,time,before,result,forecast,snapshots,sounds,movementSounds,
+  return {context,time,before,result,forecast,snapshots,sounds,movementSounds,cameraFrames,
     frame:()=>vm.runInContext('moveAnimator.frame',context),start(){context.presentKills(before,forecast,result.deaths);},botStarts:()=>botStarts,action};
 }
 
@@ -141,6 +142,26 @@ test('combat dims for 300ms, reveals mutual arrows 300ms apart, holds the last f
   ui.time.advance(1);assert.equal(ui.context.combat,null);assert.equal(ui.context.visibleState().turn,1);
   ui.context.render();assert.deepEqual(ui.sounds,['remove'],'rendering and completion do not repeat removal');
   assert.equal(ui.context.humanCanMove(),true);assert.deepEqual(ui.context.visibleState(),ui.result.state);
+});
+
+test('the camera frames the opponent route and then only the victims of the current combat group', () => {
+  const ui = presentationHarness('bot');
+  ui.context.humanTeam = 1;
+  ui.context.presentMove(ui.before, ui.action, ui.result.deaths);
+  assert.deepEqual(ui.cameraFrames, [[{ x: 0, y: 0 }, { x: 0, y: 50 }]]);
+  ui.time.advance(420);
+  assert.deepEqual(ui.cameraFrames[1], ui.result.deaths.map(ui.context.point));
+  ui.time.advance(COMBAT_DIM_DURATION + ARROW_REVEAL_INTERVAL + ATTACK_HOLD_DURATION);
+  assert.deepEqual(ui.cameraFrames[2], ui.cameraFrames[1]);
+
+  const ownMove = presentationHarness('bot');
+  ownMove.context.presentMove(ownMove.before, ownMove.action, ownMove.result.deaths);
+  assert.deepEqual(ownMove.cameraFrames, []);
+
+  const remoteMove = presentationHarness('online');
+  remoteMove.context.roomView = { selfSeat: 1 };
+  remoteMove.context.presentMove(remoteMove.before, remoteMove.action, remoteMove.result.deaths);
+  assert.deepEqual(remoteMove.cameraFrames, ui.cameraFrames.slice(0, 1));
 });
 
 test('bot replies wait for every group and stale timers cannot end a replacement presentation', () => {
@@ -185,6 +206,7 @@ test('each single victim loses only its own arrows and token before the remainin
   ui.time.advance(ATTACK_HOLD_DURATION);assert.deepEqual(Array.from(ui.context.combat.activeDeaths,p=>p.id),['lamp1']);
   assert.deepEqual(Array.from(ui.context.visibleState().pieces,p=>p.id).sort(),['a','b','lamp2']);
   ui.time.advance(DEATH_EFFECT_DURATION);assert.equal(ui.context.combat.phase,'attacks');assert.equal(ui.context.combat.groupIndex,1);
+  assert.deepEqual(ui.cameraFrames.at(-1), deaths.filter(p => p.id === 'lamp2').map(ui.context.point));
   ui.time.advance(ATTACK_HOLD_DURATION);assert.deepEqual(Array.from(ui.context.combat.activeDeaths,p=>p.id),['lamp2']);
   ui.time.advance(DEATH_EFFECT_DURATION);assert.equal(ui.context.combat.groupIndex,2);assert.equal(ui.context.combat.arrowCount,1);
   assert.deepEqual(Array.from(ui.context.visibleState().pieces,p=>p.id).sort(),['a','b']);

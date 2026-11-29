@@ -1708,7 +1708,7 @@ body.mobile-game dialog:not(#first-move-dialog)[open]{box-sizing:border-box;posi
           <p class="muted tiny">Нажми на фигуру и пустую клетку, чтобы переставить её. Палитра добавляет фигуры, ластик удаляет. «Рассчитать» проверяет бой один раз.</p>
           <button id="editor-done" class="button primary full">Готово</button>
         </div>
-        <div class="panel-footer"><div id="sound-control"><button id="sound-toggle" class="button subtle" type="button" aria-label="Громкость" aria-expanded="false" aria-controls="sound-scale" data-muted="false" title="Громкость: 50%"><span data-sound-icon="on" aria-hidden="true"></span><span data-sound-icon="off" aria-hidden="true"></span><span data-sound-icon="close" aria-hidden="true"></span></button><div id="sound-scale" hidden><input id="sound-volume" type="range" min="0" max="100" step="1" value="50" aria-label="Громкость"><output id="sound-value" for="sound-volume">50%</output></div></div><span class="version" id="app-version"><span><span id="version-number" data-rules-version="0.1.174">0.1.174</span><span id="version-channel"></span></span><span id="version-build" data-built-at="2026-11-29T11:00:15.553Z">29.11.2026</span></span></div>
+        <div class="panel-footer"><div id="sound-control"><button id="sound-toggle" class="button subtle" type="button" aria-label="Громкость" aria-expanded="false" aria-controls="sound-scale" data-muted="false" title="Громкость: 50%"><span data-sound-icon="on" aria-hidden="true"></span><span data-sound-icon="off" aria-hidden="true"></span><span data-sound-icon="close" aria-hidden="true"></span></button><div id="sound-scale" hidden><input id="sound-volume" type="range" min="0" max="100" step="1" value="50" aria-label="Громкость"><output id="sound-value" for="sound-volume">50%</output></div></div><span class="version" id="app-version"><span><span id="version-number" data-rules-version="0.1.174">0.1.175</span><span id="version-channel"></span></span><span id="version-build" data-built-at="2026-11-29T11:14:15.723Z">29.11.2026</span></span></div>
       </aside>
       <div class="arena-column">
         <div id="update-notice" class="update-notice" role="status" hidden>Доступно обновление игры.
@@ -5432,6 +5432,22 @@ class BoardCamera {
       width: this.base.width / zoom, height: this.base.height / zoom };
     this.paint();
   }
+  frame(points) {
+    if (!this.zoomed || !points.length) return;
+    const { base, view } = this;
+    const padding = this.tokenSize * .6;
+    const left = Math.max(base.x, Math.min(...points.map(p => p.x)) - padding);
+    const right = Math.min(base.x + base.width, Math.max(...points.map(p => p.x)) + padding);
+    const top = Math.max(base.y, Math.min(...points.map(p => p.y)) - padding);
+    const bottom = Math.min(base.y + base.height, Math.max(...points.map(p => p.y)) + padding);
+    if (left >= view.x && right <= view.x + view.width && top >= view.y && bottom <= view.y + view.height) return;
+
+    const scale = Math.max(1, (right - left) / view.width, (bottom - top) / view.height);
+    const width = Math.min(base.width, view.width * scale), height = Math.min(base.height, view.height * scale);
+    this.cancel();
+    this.view = { x: (left + right - width) / 2, y: (top + bottom - height) / 2, width, height };
+    this.paint();
+  }
   down(event) {
     if (this.gesture) return;
     this.suppressClick = false;
@@ -6869,6 +6885,7 @@ const moveAnimator = new MovementAnimator(frame => {
 const combatAnimator = new CombatAnimator((phase, frame) => {
   if (!combat) return;
   const previousPhase = combat.phase;
+  const previousGroup = combat.groupIndex;
   if (phase === 'idle') {
     if (reviewTurn?.battle) {
       combat.phase = 'review';
@@ -6879,6 +6896,9 @@ const combatAnimator = new CombatAnimator((phase, frame) => {
   else {
     combat.phase = phase;
     combat.groupIndex = frame.groupIndex; combat.arrowCount = frame.arrowCount;
+    if (boardCamera?.zoomed && (phase === 'dimming' || phase === 'deaths' || frame.groupIndex !== previousGroup)) {
+      boardCamera.frame(combat.groups[frame.groupIndex].deaths.map(point));
+    }
     if (phase === 'deaths') {
       combat.activeDeaths = combat.groups[frame.groupIndex].deaths;
       if (combat.activeDeaths.length) combat.stopRemoval = gameAudio.play('remove');
@@ -7104,6 +7124,8 @@ function presentMove(before, action, deaths, preview = null) {
   if (preview) { roomMovePreview = preview; preview.position = forecast.position; preview.forecast = forecast; }
   if (route.length < 2) { completeMovementPresentation({ before, forecast, deaths, preview }); return; }
   const plan = createMovementPlan(route.map(point));
+  const opponentMove = playMode === 'bot' ? piece.team !== humanTeam : playMode === 'online' && !preview && piece.team !== roomView?.selfSeat;
+  if (opponentMove) boardCamera?.frame(plan.points);
   const instant = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const sound = gameAudio.movement(route, before.state.pieces, plan.duration, { instant });
   if (instant) { completeMovementPresentation({ before, forecast, deaths, sound, preview }); return; }

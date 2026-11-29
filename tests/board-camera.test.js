@@ -79,6 +79,33 @@ test('renders retain zoom; changing board bounds fits the new board', () => {
   const wide = { x: -100, y: -80, width: 1200, height: 960 };
   ui.camera.setBounds(wide); assert.deepEqual(ui.view(), wide); assert.equal(ui.camera.zoomed, false);
 });
+test('framing pans at the current zoom only when a target is outside the view', () => {
+  const ui = setup();
+  ui.camera.frame([{ x: 970, y: 740 }]);
+  assert.deepEqual(ui.view(), ui.bounds);
+  for (let i = 0; i < 4; i++) ui.wheel();
+  const before = ui.view();
+  ui.camera.frame([{ x: before.x + before.width / 2, y: before.y + before.height / 2 }]);
+  assert.deepEqual(ui.view(), before);
+  ui.camera.frame([{ x: 940, y: 730 }, { x: 975, y: 765 }]);
+  const view = ui.view();
+  near(view.width, before.width);
+  near(view.height, before.height);
+  near(view.x + view.width, ui.bounds.width);
+  near(view.y + view.height, ui.bounds.height);
+});
+test('framing a wide route or a group of deaths zooms out just enough to fit', () => {
+  const ui = setup();
+  for (let i = 0; i < 4; i++) ui.wheel();
+  ui.camera.frame([{ x: 400, y: 200 }, { x: 500, y: 400 }, { x: 600, y: 600 }]);
+  const view = ui.view();
+  near(view.y, 190.4);
+  near(view.height, 419.2);
+  near(view.width / view.height, ui.bounds.width / ui.bounds.height);
+  ui.camera.frame([{ x: 12, y: 8 }, { x: 990, y: 792 }]);
+  for (const key of Object.keys(ui.bounds)) near(ui.view()[key], ui.bounds[key]);
+  assert.equal(ui.camera.zoomed, false);
+});
 test('panning uses captured screen coordinates, keeps field in bounds and consumes only the drag click', () => {
   const ui = setup(); ui.wheel(); const before = { ...ui.view() }; ui.down();
   ui.move({ clientX: 503 }); assert.equal(ui.camera.active, false);
