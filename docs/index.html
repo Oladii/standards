@@ -1525,7 +1525,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <p class="muted tiny">Нажми на фигуру и пустую клетку, чтобы переставить её. Палитра добавляет фигуры, ластик удаляет. «Рассчитать» проверяет бой один раз.</p>
           <button id="editor-done" class="button primary full">Готово</button>
         </div>
-        <div class="panel-footer"><div id="sound-control"><button id="sound-toggle" class="button subtle" type="button" aria-label="Громкость" aria-expanded="false" aria-controls="sound-scale" data-muted="false" title="Громкость: 50%"><span data-sound-icon="on" aria-hidden="true"></span><span data-sound-icon="off" aria-hidden="true"></span><span data-sound-icon="close" aria-hidden="true"></span></button><div id="sound-scale" hidden><input id="sound-volume" type="range" min="0" max="100" step="1" value="50" aria-label="Громкость"><output id="sound-value" for="sound-volume">50%</output></div></div><span class="version" id="app-version"><span><span id="version-number" data-rules-version="0.1.161">0.1.168</span><span id="version-channel"></span></span><span id="version-build" data-built-at="2026-11-28T23:59:01.862Z">29.11.2026</span></span></div>
+        <div class="panel-footer"><div id="sound-control"><button id="sound-toggle" class="button subtle" type="button" aria-label="Громкость" aria-expanded="false" aria-controls="sound-scale" data-muted="false" title="Громкость: 50%"><span data-sound-icon="on" aria-hidden="true"></span><span data-sound-icon="off" aria-hidden="true"></span><span data-sound-icon="close" aria-hidden="true"></span></button><div id="sound-scale" hidden><input id="sound-volume" type="range" min="0" max="100" step="1" value="50" aria-label="Громкость"><output id="sound-value" for="sound-volume">50%</output></div></div><span class="version" id="app-version"><span><span id="version-number" data-rules-version="0.1.161">0.1.169</span><span id="version-channel"></span></span><span id="version-build" data-built-at="2026-11-29T00:01:42.819Z">29.11.2026</span></span></div>
       </aside>
       <div class="arena-column">
         <div id="update-notice" class="update-notice" role="status" hidden>Доступно обновление игры. Обнови вкладку, чтобы применить его</div>
@@ -3869,14 +3869,9 @@ function boardMaterialMarkup({ outline, grid }) {
       <pattern id="board-ivory-grain" width="180" height="180" patternUnits="userSpaceOnUse" patternTransform="rotate(-16)">
         <image href="${BOARD_IVORY_GRAIN}" width="180" height="180"/>
       </pattern>
-      <linearGradient id="board-metal" x1="9%" y1="0%" x2="81%" y2="100%">
-        <stop stop-color="#c4c4c4"/><stop offset=".27" stop-color="#d3d3d3"/>
-        <stop offset=".56" stop-color="#bbbbbb"/><stop offset=".76" stop-color="#c8c8c8"/>
-        <stop offset="1" stop-color="#a8a8a8"/>
-      </linearGradient>
     </defs>
     <use href="#board-material-outline" fill="#faf7ee"/>
-    <use href="#board-material-outline" fill="url(#board-ivory-grain)" stroke="url(#board-metal)" stroke-width="1.4"/>
+    <use href="#board-material-outline" fill="url(#board-ivory-grain)" stroke="#c4c4c4" stroke-width="1.4"/>
     <path d="${grid}" fill="none" stroke="#b9ac94" stroke-opacity=".67" stroke-width="1"/>
   </g>`;
 }

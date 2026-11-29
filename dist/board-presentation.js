@@ -58,14 +58,9 @@ export function boardMaterialMarkup({ outline, grid }) {
       <pattern id="board-ivory-grain" width="180" height="180" patternUnits="userSpaceOnUse" patternTransform="rotate(-16)">
         <image href="${BOARD_IVORY_GRAIN}" width="180" height="180"/>
       </pattern>
-      <linearGradient id="board-metal" x1="9%" y1="0%" x2="81%" y2="100%">
-        <stop stop-color="#c4c4c4"/><stop offset=".27" stop-color="#d3d3d3"/>
-        <stop offset=".56" stop-color="#bbbbbb"/><stop offset=".76" stop-color="#c8c8c8"/>
-        <stop offset="1" stop-color="#a8a8a8"/>
-      </linearGradient>
     </defs>
     <use href="#board-material-outline" fill="#faf7ee"/>
-    <use href="#board-material-outline" fill="url(#board-ivory-grain)" stroke="url(#board-metal)" stroke-width="1.4"/>
+    <use href="#board-material-outline" fill="url(#board-ivory-grain)" stroke="#c4c4c4" stroke-width="1.4"/>
     <path d="${grid}" fill="none" stroke="#b9ac94" stroke-opacity=".67" stroke-width="1"/>
   </g>`;
 }

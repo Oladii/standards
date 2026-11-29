@@ -166,9 +166,9 @@ test('all terrain paints before tokens, with clickable accessible cells under th
   context.boardMarkup();
   const html=svg.innerHTML;
   assert.match(html, /class="board-material" aria-hidden="true" pointer-events="none"/);
-  const rim = html.match(/<use href="#board-material-outline"[^>]*url\(#board-metal\)[^>]*\/>/g) ?? [];
+  const rim = html.match(/<use href="#board-material-outline"[^>]*stroke="[^"]+"[^>]*\/>/g) ?? [];
   assert.equal(rim.length, 1);
-  assert.match(rim[0], /stroke="url\(#board-metal\)" stroke-width="1\.4"/);
+  assert.match(rim[0], /stroke="#c4c4c4" stroke-width="1\.4"/);
   assert.doesNotMatch(rim[0], /transform=/);
   const origin = hexGridPoint({ q: 0, r: 0 });
   const [originTile] = boardMaterialPaths([origin], 'hex').tilePolygons;
