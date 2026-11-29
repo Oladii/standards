@@ -1018,14 +1018,25 @@ body:not(.mobile-game) .arena-column{grid-row:2}
 /* Desktop game frame, room controls and guide. */
 .mobile-game .desktop-only{display:none!important}
 body:not(.mobile-game) .arena-column{gap:12px}
-body:not(.mobile-game) .arena{display:flex;flex-direction:column;gap:16px;padding:12px;border-radius:24px;box-shadow:none;container:game-arena / inline-size;-webkit-user-select:none;user-select:none}
+body:not(.mobile-game) .arena{--arena-inset:12px;--arena-row-gap:16px;display:flex;flex-direction:column;gap:var(--arena-row-gap);padding:var(--arena-inset);border-radius:24px;box-shadow:none;container:game-arena / inline-size;-webkit-user-select:none;user-select:none}
 body:not(.mobile-game) .arena:has(>.board-wrap:not([hidden])){display:grid;grid-template-rows:auto minmax(0,1fr) auto}
 body:not(.mobile-game) .arena:has(>.board-wrap:not([hidden]))>.scoreboard{grid-row:1;height:72px}
 body:not(.mobile-game) .arena:has(>.board-wrap:not([hidden]))>.board-wrap{grid-row:2}
 body:not(.mobile-game) .arena:has(>.board-wrap:not([hidden]))>.board-footer{grid-row:3;height:56px}
-body:not(.mobile-game) .arena>.board-wrap{min-height:0;margin:0 12px;padding:8px 0 0;flex:1}
-body:not(.mobile-game) .arena>.board-footer{flex-shrink:0;margin:0 4px;padding:12px 0 3px}
+body:not(.mobile-game) .arena>.board-wrap{--board-side-margin:12px;--board-top-padding:8px;min-height:0;margin:0 var(--board-side-margin);padding:var(--board-top-padding) 0 0;flex:1}
+body:not(.mobile-game) .arena>.board-footer{--footer-inset:4px;flex-shrink:0;margin:0 var(--footer-inset);padding:12px 0 3px}
 body:not(.mobile-game).online-room .arena>.board-footer{border-top:0;padding-top:0}
+/* Keep the SVG bounds stable for cursor-anchored zoom and clip the paint at the frame. */
+body:not(.mobile-game) .arena>.board-wrap.camera-zoomed{
+  overflow:visible;
+  clip-path:inset(var(--board-top-padding) calc(0px - var(--arena-inset) - var(--board-side-margin)) calc(0px - var(--arena-row-gap)));
+}
+body:not(.mobile-game) .arena>.board-wrap.camera-zoomed #board{overflow:visible}
+body:not(.mobile-game) .arena>.board-wrap.camera-zoomed+.board-footer{
+  margin-inline:calc(0px - var(--arena-inset));
+  padding-inline:calc(var(--arena-inset) + var(--footer-inset));
+  border-top:1px solid var(--line);
+}
 body:not(.mobile-game) .scoreboard{
   display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;min-height:64px;
   font-variant-numeric:tabular-nums
