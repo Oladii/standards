@@ -1,4 +1,4 @@
-import { TYPES, DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, PREVIOUS_CENTER_GAP_WIDE_CONFIG, PREVIOUS_TRIMMED_WIDE_CONFIG, PREVIOUS_FILLED_WIDE_CONFIG, PREVIOUS_TWO_RANK_WIDE_CONFIG, PREVIOUS_SINGLE_RANK_WIDE_CONFIG, PREVIOUS_WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_SMALL_PLAYTEST_CONFIG, PREVIOUS_SCOUT_CONFIG } from './rules.js';
+import { TYPES, DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, PREVIOUS_WIDE_SUPPORT_CONFIG, PREVIOUS_CENTER_GAP_WIDE_CONFIG, PREVIOUS_TRIMMED_WIDE_CONFIG, PREVIOUS_FILLED_WIDE_CONFIG, PREVIOUS_TWO_RANK_WIDE_CONFIG, PREVIOUS_SINGLE_RANK_WIDE_CONFIG, PREVIOUS_WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_SMALL_PLAYTEST_CONFIG, PREVIOUS_SCOUT_CONFIG } from './rules.js';
 export const clone = value => JSON.parse(JSON.stringify(value));
 export const key = (q, r) => `${q},${r}`;
 const HEX_DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
@@ -22,7 +22,7 @@ export function winnerForPieces(pieces, config) {
 // Interchangeable pieces have no identity in a repetition; permanent movement
 // and attack rights do. The side to move is part of the position as well.
 export function drawPositionKey(state, config) {
-  // Validated boards fit coordinates -11..11: fixed-width base36 encodes the
+  // Validated boards fit coordinates -12..12: fixed-width base36 encodes the
   // exact state without a hash collision or large repeated save-game strings.
   return `${state.turn}${state.pieces.map(p => (TYPES.indexOf(p.type) + 6 * p.team
     + (shieldCanRetreat(p, config) ? 12 : 0) + (archerHasEdgeBonus(p, config) ? 24 : 0)).toString(36)
@@ -79,7 +79,7 @@ export function validateConfig(input) {
   const config = clone(input);
   if (!config || !['hex', 'square'].includes(config.geometry)) throw new Error('Неизвестный тип поля');
   const number = (n, min, max, label) => { if (!Number.isInteger(n) || n < min || n > max) throw new Error(`${label}: нужно целое число от ${min} до ${max}`); };
-  number(config.size, config.geometry === 'hex' ? 3 : 6, config.geometry === 'hex' ? 6 : 12, 'Размер поля');
+  number(config.size, config.geometry === 'hex' ? 3 : 6, config.geometry === 'hex' ? 7 : 12, 'Размер поля');
   if (config.hexSideExtension !== undefined) number(config.hexSideExtension, config.geometry === 'hex' ? -1 : 0, config.geometry === 'hex' ? 5 : 0, 'Размер поля');
   if (config.nonStackingSupportAuras !== undefined && typeof config.nonStackingSupportAuras !== 'boolean') throw new Error('Неполные настройки');
   if (config.archerEdgeDamageBonus !== undefined) number(config.archerEdgeDamageBonus, 0, 20, 'Усиление лукаря за край');
@@ -515,8 +515,9 @@ function createDeployment(config, board) {
   const matchesFormation = (preset, rearRow = 4) => config.geometry === 'hex' && config.hexSideExtension === preset.hexSideExtension
     && config.size >= rearRow + (config.deploymentOffset ?? 0) && config.centerArchers
     && Object.entries(preset.army).every(([field, value]) => army[field] === value);
-  const supportAtEdge = matchesFormation(WIDE_PLAYTEST_CONFIG, 5);
-  const centerGap = supportAtEdge || matchesFormation(PREVIOUS_CENTER_GAP_WIDE_CONFIG);
+  const extendedWideSupport = config.size === WIDE_PLAYTEST_CONFIG.size && matchesFormation(WIDE_PLAYTEST_CONFIG, 5);
+  const wideSupport = extendedWideSupport || matchesFormation(PREVIOUS_WIDE_SUPPORT_CONFIG, 5);
+  const centerGap = wideSupport || matchesFormation(PREVIOUS_CENTER_GAP_WIDE_CONFIG);
   const shorterFrontRank = centerGap || matchesFormation(PREVIOUS_TRIMMED_WIDE_CONFIG);
   const filledArcherRank = shorterFrontRank || matchesFormation(PREVIOUS_FILLED_WIDE_CONFIG);
   if (filledArcherRank || matchesFormation(PREVIOUS_TWO_RANK_WIDE_CONFIG)) {
@@ -528,9 +529,9 @@ function createDeployment(config, board) {
       }
     }
     for (const q of [-2, -1, 0, 3, 4, 5, 6]) addPair('archer', q <= 1 ? 1 : 2, { q, r: -3 });
-    const rearArcherColumns = supportAtEdge ? [-1, 0, 1, 4, 5, 6] : [-1, 0, 5, 6];
+    const rearArcherColumns = wideSupport ? [-1, 0, 1, 4, 5, 6] : [-1, 0, 5, 6];
     for (const q of rearArcherColumns) addPair('archer', q <= 1 ? 1 : 2, { q, r: -4 });
-    const supportLine = supportAtEdge
+    const supportLine = wideSupport
       ? [[1, -5, 'attackLamp'], [2, -5, 'horn'], [2, -4, 'scoutLamp'], [2, -3, 'defenseLamp'],
         [3, -4, 'scoutLamp'], [4, -5, 'horn'], [5, -5, 'attackLamp']]
       : [[1, -4, 'horn'], [2, -4, 'scoutLamp'], [3, -4, 'defenseLamp'], [4, -4, 'attackLamp']];

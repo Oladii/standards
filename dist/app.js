@@ -2,7 +2,7 @@ import { BrowserAnalytics } from './browser-analytics.js';
 import { explainHint, createHintVoice } from './hint.js';
 import { boardNavigationTarget } from './board-navigation.js';
 import { renderTokenBody, HORN_ICON_PATH, COMMANDER_ICON_PATH, TOKEN_BODY_SIZE } from './token-presentation.js';
-import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_SMALL_PLAYTEST_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance, upgradeSelectedBalancePreset } from './rules.js';
+import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, PREVIOUS_WIDE_SUPPORT_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_SMALL_PLAYTEST_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance, upgradeSelectedBalancePreset } from './rules.js';
 import { consumeNewGameRefresh, refreshNewGamePage, hasNewerGameVersion, needsNewGame, latestGameVersion } from './new-game-refresh.js';
 import { clone, key, cells, validateConfig, validateState, createGame, analyze, inspectCell, effective, reachable, movementArea, movementPath, shieldCanRetreat, archerHasEdgeBonus, move, pass, resolve } from './engine.js';
 import { BotRunner, DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, readBotDifficulty } from './bot-client.js';
@@ -320,6 +320,7 @@ function pendingSetupBalance(input, revision) {
   const same = (a, b) => a === b || !!a && !!b && typeof a === 'object' && typeof b === 'object'
     && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(key => same(a[key], b[key]));
   if (same(updated, PREVIOUS_SMALL_PLAYTEST_CONFIG)) return clone(SMALL_PLAYTEST_CONFIG);
+  if (same(updated, PREVIOUS_WIDE_SUPPORT_CONFIG)) return clone(WIDE_PLAYTEST_CONFIG);
   // Only an exact historical standard preset adopts the current new-game rules.
   return (revision ?? 0) < BALANCE_REVISION && same(updated, PREVIOUS_LOCAL_CONFIG) ? clone(DEFAULT_CONFIG) : updated;
 }
@@ -352,7 +353,7 @@ try {
     const updatedBalance = gamePhase === 'setup' && positionKind === 'default' && !editor && classifyPosition(state, config) === 'default' ? pendingSetupBalance(config, saved.balanceRevision) : config;
     if (JSON.stringify(updatedBalance) !== JSON.stringify(config)) {
       checkpoint(); config = validateConfig(updatedBalance); state = createGame(config); log = []; lastTurn = null;
-      balanceUpdated ||= config.boardPreset !== 'small';
+      balanceUpdated ||= boardSizeForConfig(config) === 'standard';
       gameVersion = CURRENT_GAME_VERSION;
     }
     // Migrate existing choices, but never mistake an unfinished battle for a
@@ -1723,7 +1724,7 @@ function fillSettings(c) {
   if ($('#drum-move-help')) $('#drum-move-help').textContent = `Дополнительный шаг получает ${c.drumMoveAllies ? 'любая союзная фигура, начинающая' : 'союзный щитоносец, начинающий'} действие в ауре барабана. Дальность перемещения сохраняется до конца этого действия`;
   $('#settings-error').textContent = ''; updateSizeLabel(); globalThis.window?.gameSelects?.sync();
 }
-function updateSizeLabel() { const form = $('#settings-form'), hex = form.elements.geometry.value === 'hex'; $('#size-label').textContent = hex ? 'Радиус поля' : 'Сторона поля'; form.elements.size.min = hex ? 3 : 6; form.elements.size.max = hex ? 6 : 12; }
+function updateSizeLabel() { const form = $('#settings-form'), hex = form.elements.geometry.value === 'hex'; $('#size-label').textContent = hex ? 'Радиус поля' : 'Сторона поля'; form.elements.size.min = hex ? 3 : 6; form.elements.size.max = hex ? 7 : 12; }
 function settingsFromForm() {
   const next = clone(config), form = $('#settings-form'); next.geometry = form.elements.geometry.value; next.size = Number(form.elements.size.value); next.auraDefenseCap = Number(form.elements.auraDefenseCap.value); next.victoryCondition = form.elements.victoryCondition.value; next.deploymentOffset = Number(form.elements.deploymentOffset.value); next.drumShieldMoveBonus = Number(form.elements.drumShieldMoveBonus.value);
   if (next.geometry === 'square') {

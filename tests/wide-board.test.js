@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyze, cells, createGame, move, reachable, validateState } from '../dist/engine.js';
+import { analyze, archerHasEdgeBonus, cells, createGame, move, reachable, validateState } from '../dist/engine.js';
 import { alliedBonusDetails } from '../dist/board-presentation.js';
-import { DEFAULT_CONFIG, PREVIOUS_CENTER_GAP_WIDE_CONFIG, PREVIOUS_TWO_RANK_WIDE_CONFIG, WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_SMALL_PLAYTEST_CONFIG } from '../dist/rules.js';
+import { DEFAULT_CONFIG, PREVIOUS_CENTER_GAP_WIDE_CONFIG, PREVIOUS_WIDE_SUPPORT_CONFIG, WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_SMALL_PLAYTEST_CONFIG } from '../dist/rules.js';
 import { classifyPosition, prepareStartPosition } from '../dist/start-position.js';
 
 const config = WIDE_PLAYTEST_CONFIG;
@@ -37,11 +37,22 @@ test('small field adds a playable cell to each side of every row and keeps the c
 });
 
 test('the large field adds a row at each end and preserves every existing cell', () => {
-  assert.deepEqual(board.filter(cell => Math.abs(cell.r) < 6), cells(PREVIOUS_TWO_RANK_WIDE_CONFIG));
+  assert.deepEqual(board.filter(cell => Math.abs(cell.r) <= 6), cells(PREVIOUS_WIDE_SUPPORT_CONFIG));
+  assert.equal(board.filter(cell => cell.r === -7).length, 10);
+  assert.equal(board.filter(cell => cell.r === 7).length, 10);
   assert.equal(board.filter(cell => cell.r === -6).length, 11);
   assert.equal(board.filter(cell => cell.r === 6).length, 11);
   assert.equal(board.filter(cell => cell.r === 0).length, 17);
-  assert.equal(board.length, 179);
+  assert.equal(board.length, 199);
+  const state = createGame(config);
+  assert.deepEqual(state, createGame(PREVIOUS_WIDE_SUPPORT_CONFIG));
+  assert.ok(state.pieces.every(piece => Math.abs(piece.r) < 7));
+  const archer = state.pieces.find(piece => piece.team === 0 && piece.type === 'archer');
+  Object.assign(archer, { q: -8, r: 6 });
+  assert.equal(archerHasEdgeBonus(archer, config), false);
+  assert.equal(archerHasEdgeBonus(archer, PREVIOUS_WIDE_SUPPORT_CONFIG), true);
+  const lastRow = reachable(archer, state, config).find(cell => cell.q === -8 && cell.r === 7);
+  assert.equal(lastRow?.archerReachedFarEdge, true);
 });
 
 test('the large armies center the flag between the archers and tighten the rear musicians', () => {

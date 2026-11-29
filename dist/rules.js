@@ -142,9 +142,15 @@ export const PREVIOUS_CENTER_GAP_WIDE_CONFIG = {
   army: { ...PREVIOUS_TRIMMED_WIDE_CONFIG.army, rearShields: 8, rearArchers: 6 }
 };
 
-export const WIDE_PLAYTEST_CONFIG = {
+export const PREVIOUS_WIDE_SUPPORT_CONFIG = {
   ...PREVIOUS_CENTER_GAP_WIDE_CONFIG,
   army: { ...PREVIOUS_CENTER_GAP_WIDE_CONFIG.army, rearArchers: 8, attackLamps: 2, scoutLamps: 2, horns: 2 }
+};
+
+export const WIDE_PLAYTEST_CONFIG = {
+  ...PREVIOUS_WIDE_SUPPORT_CONFIG,
+  size: PREVIOUS_WIDE_SUPPORT_CONFIG.size + 1,
+  hexSideExtension: PREVIOUS_WIDE_SUPPORT_CONFIG.hexSideExtension - 1
 };
 
 export const PREVIOUS_WIDE_PLAYTEST_CONFIG = {
