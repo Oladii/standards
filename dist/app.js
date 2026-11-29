@@ -2,7 +2,7 @@ import { BrowserAnalytics } from './browser-analytics.js';
 import { explainHint, createHintVoice } from './hint.js';
 import { boardNavigationTarget } from './board-navigation.js';
 import { renderTokenBody, HORN_ICON_PATH, COMMANDER_ICON_PATH, TOKEN_BODY_SIZE } from './token-presentation.js';
-import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance, upgradeSelectedBalancePreset } from './rules.js';
+import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_SMALL_PLAYTEST_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance, upgradeSelectedBalancePreset } from './rules.js';
 import { consumeNewGameRefresh, refreshNewGamePage, hasNewerGameVersion, needsNewGame, latestGameVersion } from './new-game-refresh.js';
 import { clone, key, cells, validateConfig, validateState, createGame, analyze, inspectCell, effective, reachable, movementArea, movementPath, shieldCanRetreat, archerHasEdgeBonus, move, pass, resolve } from './engine.js';
 import { BotRunner, DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, readBotDifficulty } from './bot-client.js';
@@ -305,7 +305,7 @@ function readStartPreferences(value) {
 }
 function boardSizeForConfig(config) {
   const extension = config.hexSideExtension ?? 0;
-  return extension < 0 ? 'small' : extension > 0 ? 'large' : 'standard';
+  return (config.geometry === 'hex' && config.boardPreset === 'small') || extension < 0 ? 'small' : extension > 0 ? 'large' : 'standard';
 }
 function rememberStartChoice(key, value) {
   const preferences = currentStartPreferences();
@@ -315,6 +315,7 @@ function pendingSetupBalance(input, revision) {
   const updated = updateSavedBalance(input, revision);
   const same = (a, b) => a === b || !!a && !!b && typeof a === 'object' && typeof b === 'object'
     && Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(key => same(a[key], b[key]));
+  if (same(updated, PREVIOUS_SMALL_PLAYTEST_CONFIG)) return clone(SMALL_PLAYTEST_CONFIG);
   // Only an exact historical standard preset adopts the current new-game rules.
   return (revision ?? 0) < BALANCE_REVISION && same(updated, PREVIOUS_LOCAL_CONFIG) ? clone(DEFAULT_CONFIG) : updated;
 }
@@ -346,7 +347,8 @@ try {
     }
     const updatedBalance = gamePhase === 'setup' && positionKind === 'default' && !editor && classifyPosition(state, config) === 'default' ? pendingSetupBalance(config, saved.balanceRevision) : config;
     if (JSON.stringify(updatedBalance) !== JSON.stringify(config)) {
-      checkpoint(); config = validateConfig(updatedBalance); state = createGame(config); log = []; lastTurn = null; balanceUpdated = true;
+      checkpoint(); config = validateConfig(updatedBalance); state = createGame(config); log = []; lastTurn = null;
+      balanceUpdated ||= config.boardPreset !== 'small';
       gameVersion = CURRENT_GAME_VERSION;
     }
     // Migrate existing choices, but never mistake an unfinished battle for a
@@ -790,8 +792,16 @@ function archerPromotionMarkup(open = false) {
 function unitReferenceMarkup(promotionOpen = false, archerPromotionOpen = false) {
   const statLabels = { move: 'Шаг', damage: 'Урон', range: 'Дальность атаки', fortitude: 'Стойкость' };
   const fields = Object.keys(statLabels);
-  const referenceOrder = ['shield', 'archer', 'scoutLamp', 'attackLamp', 'defenseLamp', 'horn'];
-  const rows = referenceOrder.filter(type => config.stats[type]).map(type => {
+  const army = config.army;
+  const unitsPerSide = {
+    shield: army.groups * army.shields + (army.centralShields ?? 0) + (army.rearShields ?? 0),
+    archer: army.groups * army.archers + (army.rearArchers ?? 0),
+    scoutLamp: army.scoutLamps,
+    attackLamp: army.attackLamps,
+    defenseLamp: army.defenseLamps,
+    horn: army.horns
+  };
+  const rows = Object.keys(unitsPerSide).filter(type => unitsPerSide[type] > 0 && config.stats[type]).map(type => {
     const stats = config.stats[type];
     let aura = '';
     if (type === 'archer' && stats.aura > 0 && stats.damageBonus > 0) aura = `Аура ${stats.aura} ${plural(stats.aura, ['клетка', 'клетки', 'клеток'])}: урон союзников +${stats.damageBonus}, кроме самого лукаря. Бонусы нескольких лукарей складываются.`;
@@ -1710,7 +1720,10 @@ function fillSettings(c) {
 function updateSizeLabel() { const form = $('#settings-form'), hex = form.elements.geometry.value === 'hex'; $('#size-label').textContent = hex ? 'Радиус поля' : 'Сторона поля'; form.elements.size.min = hex ? 3 : 6; form.elements.size.max = hex ? 6 : 12; }
 function settingsFromForm() {
   const next = clone(config), form = $('#settings-form'); next.geometry = form.elements.geometry.value; next.size = Number(form.elements.size.value); next.auraDefenseCap = Number(form.elements.auraDefenseCap.value); next.victoryCondition = form.elements.victoryCondition.value; next.deploymentOffset = Number(form.elements.deploymentOffset.value); next.drumShieldMoveBonus = Number(form.elements.drumShieldMoveBonus.value);
-  if (next.geometry === 'square') delete next.hexSideExtension;
+  if (next.geometry === 'square') {
+    delete next.hexSideExtension;
+    delete next.boardPreset;
+  }
   for (const [name] of armyFields) next.army[name] = Number(form.elements['army.' + name].value);
   for (const type of TYPES) for (const [field] of statFields) { const input = form.elements[`stats.${type}.${field}`]; if (input) { if (input.value.trim() === '') throw new Error('Заполни все числовые параметры'); next.stats[type][field] = Number(input.value); } }
   for (const [name] of promotionFields) { const input = form.elements['shieldPromotion.' + name]; if (input.value.trim() === '') throw new Error('Заполни параметры усиления щитоносца'); next.shieldPromotion[name] = Number(input.value); }
@@ -1778,7 +1791,7 @@ boardDrag = new BoardDrag({ board: $('#board'), canStart: draggablePiece,
   finish: clearHover
 });
 boardCamera = new BoardCamera({ board: $('#board'), surface: $('.board-wrap'), tokenSize: TOKEN_BODY_SIZE,
-  canZoom: () => boardSizeForConfig(config) !== 'small' && !boardDrag?.gesture && !tableRattle?.active && !$('dialog[open]') && !docGuideOpen(),
+  canZoom: () => !boardDrag?.gesture && !tableRattle?.active && !$('dialog[open]') && !docGuideOpen(),
   canPan: event => !boardDrag?.gesture && !tableRattle?.active && !$('dialog[open]') && !docGuideOpen()
     && !draggablePiece(event.target.closest('[data-cell]')?.dataset.cell),
   onPan: clearHover });

@@ -132,9 +132,19 @@ export const PREVIOUS_FILLED_WIDE_CONFIG = {
   army: { ...PREVIOUS_TWO_RANK_WIDE_CONFIG.army, rearArchers: 7 }
 };
 
-export const WIDE_PLAYTEST_CONFIG = {
+export const PREVIOUS_TRIMMED_WIDE_CONFIG = {
   ...PREVIOUS_FILLED_WIDE_CONFIG,
   army: { ...PREVIOUS_FILLED_WIDE_CONFIG.army, rearShields: 9 }
+};
+
+export const PREVIOUS_CENTER_GAP_WIDE_CONFIG = {
+  ...PREVIOUS_TRIMMED_WIDE_CONFIG,
+  army: { ...PREVIOUS_TRIMMED_WIDE_CONFIG.army, rearShields: 8, rearArchers: 6 }
+};
+
+export const WIDE_PLAYTEST_CONFIG = {
+  ...PREVIOUS_CENTER_GAP_WIDE_CONFIG,
+  army: { ...PREVIOUS_CENTER_GAP_WIDE_CONFIG.army, rearArchers: 8, attackLamps: 2, scoutLamps: 2, horns: 2 }
 };
 
 export const PREVIOUS_WIDE_PLAYTEST_CONFIG = {
@@ -143,10 +153,16 @@ export const PREVIOUS_WIDE_PLAYTEST_CONFIG = {
   army: { ...PREVIOUS_SINGLE_RANK_WIDE_CONFIG.army, archers: 4, scoutLamps: 2 }
 };
 
-export const SMALL_PLAYTEST_CONFIG = {
+export const PREVIOUS_SMALL_PLAYTEST_CONFIG = {
   ...DEFAULT_CONFIG,
   hexSideExtension: -1,
   army: { ...DEFAULT_CONFIG.army, shields: 1, scoutLamps: 0 }
+};
+
+export const SMALL_PLAYTEST_CONFIG = {
+  ...PREVIOUS_SMALL_PLAYTEST_CONFIG,
+  hexSideExtension: 0,
+  boardPreset: 'small'
 };
 
 // Preserve the previous local preset for historical migrations and regressions.

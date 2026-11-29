@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { DEFAULT_CONFIG, PREVIOUS_LOCAL_CONFIG, PREVIOUS_UNCAPPED_CONFIG, BALANCE_REVISION, updateSavedBalance, upgradeSelectedBalancePreset } from '../dist/rules.js';
+import { DEFAULT_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_SMALL_PLAYTEST_CONFIG, PREVIOUS_LOCAL_CONFIG, PREVIOUS_UNCAPPED_CONFIG, BALANCE_REVISION, updateSavedBalance, upgradeSelectedBalancePreset } from '../dist/rules.js';
 import { clone, cells, createGame, validateConfig, validateState } from '../dist/engine.js';
 import { classifyPosition, prepareStartPosition } from '../dist/start-position.js';
 import { needsNewGame } from '../dist/new-game-refresh.js';
@@ -20,7 +20,7 @@ function setup(overrides={}){
   let checkpoints=0;
   const readSnapshot=value=>({...clone(value),config:validateConfig(value.config),state:validateState(value.state,value.config)});
   const context=vm.createContext({ DEFAULT_START_CHOICES, resolveStartChoices, hasNewerGameVersion, CURRENT_RULES_VERSION: '0.1.20', latestRulesVersion: null,DEFAULT_CONFIG,PREVIOUS_LOCAL_CONFIG,BALANCE_REVISION,updateSavedBalance,upgradeSelectedBalancePreset,clone,validateConfig,validateState,createGame,classifyPosition,startPreferences:null,
-    START_GAME_CONFIG:DEFAULT_CONFIG,config:clone(DEFAULT_CONFIG),state:createGame(DEFAULT_CONFIG),history:[],log:[],lastTurn:null,previousGame:null,selected:null,
+    START_GAME_CONFIG:DEFAULT_CONFIG,SMALL_PLAYTEST_CONFIG,PREVIOUS_SMALL_PLAYTEST_CONFIG,config:clone(DEFAULT_CONFIG),state:createGame(DEFAULT_CONFIG),history:[],log:[],lastTurn:null,previousGame:null,selected:null,
     STORAGE:'lamps-prototype-v1',CURRENT_GAME_VERSION:'0.1.39',PRESET_REVISION:1,START_PREFS_REVISION:2,
     firstMove:'random',playMode:'bot',humanTeam:1,botDifficulty:'easy',readBotDifficulty:value=>value||'easy',gameVersion:'0.1.39',gamePhase:'setup',positionKind:'default',editor:false,
     readSnapshot,readPreviousGame:value=>value?clone(value):null,readLastTurn:value=>clone(value??null),lastTurnFromHistory:()=>null,
@@ -48,6 +48,23 @@ test('production entry points use the existing saves and enable analytics and th
 test('a fully known production revision16 standard pending setup upgrades to current13',()=>{
   const ui=setup();assert.deepEqual(plain(ui.context.config),DEFAULT_CONFIG);assert.deepEqual(plain(ui.context.state),createGame(DEFAULT_CONFIG));
   assert.equal(ui.context.state.pieces.length,26);assert.equal(ui.checkpoints(),1);assert.equal(ui.context.gameVersion,'0.1.39');
+});
+
+test('old small-field drafts gain the flanks while a saved match keeps its original board', () => {
+  const config = PREVIOUS_SMALL_PLAYTEST_CONFIG;
+  const state = createGame(config);
+  const saved = { config, state, balanceRevision: BALANCE_REVISION };
+  const draft = setup(saved);
+  assert.deepEqual(plain(draft.context.config), SMALL_PLAYTEST_CONFIG);
+  assert.deepEqual(plain(draft.context.state), state);
+  assert.equal(draft.context.startPreferences.boardSize, 'small');
+  assert.equal(draft.checkpoints(), 1);
+
+  const playing = setup({ ...saved, gamePhase: 'playing' });
+  assert.deepEqual(plain(playing.context.config), config);
+  assert.deepEqual(plain(playing.context.state), state);
+  assert.equal(playing.context.startPreferences.boardSize, 'small');
+  assert.equal(playing.checkpoints(), 0);
 });
 
 test('production revision16 active games, editors, custom settings and custom positions are preserved',()=>{

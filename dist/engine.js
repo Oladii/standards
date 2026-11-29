@@ -1,4 +1,4 @@
-import { TYPES, DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, PREVIOUS_FILLED_WIDE_CONFIG, PREVIOUS_TWO_RANK_WIDE_CONFIG, PREVIOUS_SINGLE_RANK_WIDE_CONFIG, PREVIOUS_WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_SCOUT_CONFIG } from './rules.js';
+import { TYPES, DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, PREVIOUS_CENTER_GAP_WIDE_CONFIG, PREVIOUS_TRIMMED_WIDE_CONFIG, PREVIOUS_FILLED_WIDE_CONFIG, PREVIOUS_TWO_RANK_WIDE_CONFIG, PREVIOUS_SINGLE_RANK_WIDE_CONFIG, PREVIOUS_WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_SMALL_PLAYTEST_CONFIG, PREVIOUS_SCOUT_CONFIG } from './rules.js';
 export const clone = value => JSON.parse(JSON.stringify(value));
 export const key = (q, r) => `${q},${r}`;
 const HEX_DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
@@ -512,25 +512,34 @@ function createDeployment(config, board) {
     const id = pieces.length + 1;
     pieces.push({ id: `p${id}`, type, team: 0, ...cell, group }, { id: `p${id + 1}`, type, team: 1, ...mirror(cell, config), group });
   };
-  const matchesFormation = preset => config.geometry === 'hex' && config.hexSideExtension === preset.hexSideExtension
-    && config.size >= 4 + (config.deploymentOffset ?? 0) && config.centerArchers
+  const matchesFormation = (preset, rearRow = 4) => config.geometry === 'hex' && config.hexSideExtension === preset.hexSideExtension
+    && config.size >= rearRow + (config.deploymentOffset ?? 0) && config.centerArchers
     && Object.entries(preset.army).every(([field, value]) => army[field] === value);
-  const shorterFrontRank = matchesFormation(WIDE_PLAYTEST_CONFIG);
+  const supportAtEdge = matchesFormation(WIDE_PLAYTEST_CONFIG, 5);
+  const centerGap = supportAtEdge || matchesFormation(PREVIOUS_CENTER_GAP_WIDE_CONFIG);
+  const shorterFrontRank = centerGap || matchesFormation(PREVIOUS_TRIMMED_WIDE_CONFIG);
   const filledArcherRank = shorterFrontRank || matchesFormation(PREVIOUS_FILLED_WIDE_CONFIG);
   if (filledArcherRank || matchesFormation(PREVIOUS_TWO_RANK_WIDE_CONFIG)) {
     for (const r of [-2, -1]) {
       const lastColumn = shorterFrontRank && r === -1 ? 5 : 6;
-      for (let q = -3; q <= lastColumn; q++) addPair('shield', q <= 1 ? 1 : 2, { q, r });
+      for (let q = -3; q <= lastColumn; q++) {
+        if (centerGap && r === -1 && q === 1) continue;
+        addPair('shield', q <= 1 ? 1 : 2, { q, r });
+      }
     }
     for (const q of [-2, -1, 0, 3, 4, 5, 6]) addPair('archer', q <= 1 ? 1 : 2, { q, r: -3 });
-    for (const q of [-1, 0, 5, 6]) addPair('archer', q <= 1 ? 1 : 2, { q, r: -4 });
-    // In screen order the blue rear line runs horn to drum, and the red line runs drum to horn.
-    for (const [q, type] of [[1, 'horn'], [2, 'scoutLamp'], [3, 'defenseLamp'], [4, 'attackLamp']]) {
-      addPair(type, null, { q, r: -4 });
+    const rearArcherColumns = supportAtEdge ? [-1, 0, 1, 4, 5, 6] : [-1, 0, 5, 6];
+    for (const q of rearArcherColumns) addPair('archer', q <= 1 ? 1 : 2, { q, r: -4 });
+    const supportLine = supportAtEdge
+      ? [[1, -5, 'attackLamp'], [2, -5, 'horn'], [2, -4, 'scoutLamp'], [2, -3, 'defenseLamp'],
+        [3, -4, 'scoutLamp'], [4, -5, 'horn'], [5, -5, 'attackLamp']]
+      : [[1, -4, 'horn'], [2, -4, 'scoutLamp'], [3, -4, 'defenseLamp'], [4, -4, 'attackLamp']];
+    for (const [q, r, type] of supportLine) {
+      addPair(type, null, { q, r });
     }
     if (filledArcherRank) {
       addPair('archer', 1, { q: 1, r: -3 });
-      addPair('archer', 2, { q: 2, r: -3 });
+      if (!centerGap) addPair('archer', 2, { q: 2, r: -3 });
     }
     return pieces;
   }
@@ -551,7 +560,7 @@ function createDeployment(config, board) {
     addPair('horn', null, { q: 3, r: -4 });
     return pieces;
   }
-  if (matchesFormation(SMALL_PLAYTEST_CONFIG)) {
+  if (matchesFormation(PREVIOUS_SMALL_PLAYTEST_CONFIG) || (config.boardPreset === 'small' && matchesFormation(SMALL_PLAYTEST_CONFIG))) {
     for (const q of [0, 1, 2]) addPair('shield', q === 1 ? null : q < 1 ? 1 : 2, { q, r: -2 });
     for (const q of [0, 1, 2, 3]) addPair('archer', q < 2 ? 1 : 2, { q, r: -3 });
     for (const [q, type] of [[1, 'horn'], [2, 'defenseLamp'], [3, 'attackLamp']]) {
