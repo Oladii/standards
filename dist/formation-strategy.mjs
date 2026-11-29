@@ -435,6 +435,25 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
   // A capture by either side immediately ends this quiet stretch.
   const quietWindow = 40;
   const history = Array.isArray(options.previousStates) ? options.previousStates : [];
+  // The opponent can keep changing the overall position while we shuffle support.
+  // Look for three of our own quiet support moves in the consecutive history.
+  const quietSupportLimit = 3;
+  let supportTurns = 0;
+  if (PLAN === 'formation' && depth === 2 && !forgiving && !adviceDiversity) {
+    let next = state;
+    for (let index = history.length - 1; index >= 0 && supportTurns < quietSupportLimit; index--) {
+      const previous = history[index];
+      if (previous.ply === state.ply) continue;
+      if (previous.ply !== next.ply - 1 || previous.pieces.length !== next.pieces.length) break;
+      if (previous.turn === team) {
+        const mover = previous.pieces.find(piece => piece.team === team && next.pieces.some(candidate =>
+          candidate.id === piece.id && (candidate.q !== piece.q || candidate.r !== piece.r)));
+        if (!mover || isCombatUnit(mover)) break;
+        supportTurns++;
+      }
+      next = previous;
+    }
+  }
   const quietStart = training && history.find(p => p.ply === state.ply - quietWindow);
   const stalled = Boolean(quietStart && quietStart.pieces.length === state.pieces.length);
   const tempo = action => {
@@ -460,7 +479,8 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
     const outcome = simulate(state, action), key = positionKey(outcome.state), repetitions = seen.get(key) || 0;
     const previous = !action.pass && lastActions.get(action.id);
     const reverse = previous && previous.from.q === action.to.q && previous.from.r === action.to.r;
-    const penalty = repetitions * 18 + (reverse ? 8 : 0);
+    const supportPenalty = supportTurns === quietSupportLimit && !outcome.deaths.length && !isCombatUnit(action) ? 24 : 0;
+    const penalty = repetitions * 18 + (reverse ? 8 : 0) + supportPenalty;
     const repeated = !config.drawRules && repetitions >= 2;
     const immediate = evaluateFor(outcome.state, outcome.evaluationReport, config, team, repeated);
     const progress = tempo(action);

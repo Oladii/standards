@@ -5,8 +5,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, readBotDifficulty } from '../dist/bot-client.js';
-import { DEFAULT_CONFIG, upgradeSelectedBalancePreset } from '../dist/rules.js';
-import { clone, createGame, move, cells, validateConfig, validateState } from '../dist/engine.js';
+import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, upgradeSelectedBalancePreset } from '../dist/rules.js';
+import { clone, createGame, move, cells, isCombatUnit, validateConfig, validateState } from '../dist/engine.js';
 import { classifyPosition, prepareStartPosition } from '../dist/start-position.js';
 import { chooseBotAction } from '../dist/bot.js';
 
@@ -316,4 +316,55 @@ test('training request counts early losses from the full saved history beyond th
   ui.context.state = initial; ui.context.history = [];
   ui.run('startBot()');
   assert.equal(ui.request().options.initialOwnCount, 13);
+});
+
+test('experienced bot breaks a quiet drum streak even when the overall board never repeats', () => {
+  const config = WIDE_PLAYTEST_CONFIG;
+  // The reported large-board position after two bot replies in the local replay.
+  const positions = new Map();
+  const rows = [
+    [-7, 4, [75, 63]],
+    [-5, 0, [67, 0, 0, 0, 57, 59, 73]],
+    [-4, -2, [51, 41, 65, 77, 69, 43, 45, 47, 49, 61]],
+    [-3, -2, [3, 5, 7, 9, 11, 13, 15, 17, 19]],
+    [-2, -3, [21, 37, 25, 27, 71, 29, 31, 33, 35]],
+    [-1, -6, [20, 0, 0, 0, 23]],
+    [0, -7, [48]],
+    [1, -8, [46]],
+    [2, -8, [58, 76, 0, 0, 0, 32, 30, 0, 28, 26, 24, 22]],
+    [3, -4, [16, 14, 12, 10, 8, 6, 4, 2]],
+    [4, -3, [44, 70, 78, 42, 40, 38]],
+    [5, -2, [68, 56, 54, 52]],
+    [6, -2, [66]],
+    [7, -2, [64]]
+  ];
+  for (const [r, firstQ, ids] of rows) {
+    ids.forEach((id, column) => { if (id) positions.set('p' + id, { q: firstQ + column, r }); });
+  }
+  let state = {
+    pieces: createGame(config).pieces.filter(piece => positions.has(piece.id))
+      .map(piece => ({ ...piece, ...positions.get(piece.id) })),
+    turn: 0, ply: 90, winner: null
+  };
+  const previousStates = [state], lastActions = new Map();
+  for (const [id, q, r] of [
+    ['p63', 5, -6], ['p64', -1, 6],
+    ['p75', 5, -7], ['p64', -2, 7],
+    ['p75', 3, -7], ['p64', -1, 6]
+  ]) {
+    const from = state.pieces.find(piece => piece.id === id);
+    const to = { q, r };
+    const outcome = move(state, config, id, to);
+    assert.equal(outcome.deaths.length, 0);
+    lastActions.set(id, { from, to });
+    state = outcome.state;
+    previousStates.push(state);
+  }
+  const options = { ...BOT_DIFFICULTIES.easy, previousStates, lastActions: [...lastActions] };
+  const shortHistory = chooseBotAction(state, config, { ...options, previousStates: previousStates.slice(2) });
+  assert.equal(state.pieces.find(piece => piece.id === shortHistory.action.id).type, 'attackLamp');
+
+  const { action, stats } = chooseBotAction(state, config, options);
+  assert.ok(isCombatUnit(state.pieces.find(piece => piece.id === action.id)));
+  assert.equal(stats.defense.status, 'safe-one-reply');
 });
