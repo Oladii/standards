@@ -7,6 +7,7 @@ export const COMMANDER_ICON_PATH = '<path d="M3 9c0-4.3 4-7 9-7s9 2.7 9 7M6 9c0-
 
 // Figma matrix 193:620 uses a 240px hex; the board uses a 64px hex.
 export const TOKEN_UNIT_SCALE = 64 / 240;
+export const TOKEN_BODY_SIZE = 240 * TOKEN_UNIT_SCALE;
 export const TOKEN_TYPOGRAPHY = Object.freeze({statSize:80, damageSize:68, tracking:-.15, outsideStroke:5});
 // Ink centres in the user's latest 96px component containers: stat text y=2,
 // incoming text y=-1. The offsets preserve that vertical placement for every value.
@@ -143,7 +144,7 @@ export function renderTokenBody(appearance, displayTeam = 0) {
   const side = displayTeam ? 'south' : 'north';
   const team = displayTeam ? 'red' : 'blue';
   const bodyKind = `body-${team}-leather`;
-  const body = tokenArtwork(bodyKind, tokenX(0), tokenY(0), 240 * TOKEN_UNIT_SCALE, 240 * TOKEN_UNIT_SCALE, 'token-body-image');
+  const body = tokenArtwork(bodyKind, tokenX(0), tokenY(0), TOKEN_BODY_SIZE, TOKEN_BODY_SIZE, 'token-body-image');
   const tint = `<circle class="token-team-tint ${side}" r="${85.5 * TOKEN_UNIT_SCALE}" fill="none"/>`;
   const emblemKind = `type-${appearance.type}-ivory`;
   const emblemLayout = TOKEN_EMBLEM_LAYOUT[appearance.type];

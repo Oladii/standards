@@ -1,7 +1,9 @@
+const MAX_ZOOMED_TOKEN_SIZE = 64; // CSS pixels
+
 // Presentation only: SVG coordinates and game state stay unchanged.
 export class BoardCamera {
-  constructor({ board, surface, canPan = () => true, canZoom = () => true, onPan = () => {} }) {
-    Object.assign(this, { board, surface, canPan, canZoom, onPan });
+  constructor({ board, surface, tokenSize, canPan = () => true, canZoom = () => true, onPan = () => {} }) {
+    Object.assign(this, { board, surface, tokenSize, canPan, canZoom, onPan });
     this.doc = board.ownerDocument; this.win = this.doc.defaultView;
     this.listeners = [];
     const listen = (target, type, fn, options) => {
@@ -14,7 +16,12 @@ export class BoardCamera {
     listen(this.win, 'pointerup', event => { if (event.pointerId === this.gesture?.id) this.cancel(); });
     listen(this.win, 'pointercancel', event => { if (event.pointerId === this.gesture?.id) this.cancel(); });
     listen(board, 'lostpointercapture', event => { if (event.pointerId === this.gesture?.id) this.cancel(); });
-    for (const type of ['blur', 'pagehide', 'resize']) listen(this.win, type, () => this.cancel());
+    for (const type of ['blur', 'pagehide']) listen(this.win, type, () => this.cancel());
+    listen(this.win, 'resize', () => this.resize());
+    if (this.win.ResizeObserver) {
+      this.sizeObserver = new this.win.ResizeObserver(() => this.resize());
+      this.sizeObserver.observe(board);
+    }
     listen(this.doc, 'visibilitychange', () => { if (this.doc.hidden) this.cancel(); });
     listen(this.doc, 'keydown', event => { if (event.key === 'Escape') this.cancel(); }, true);
     listen(this.doc, 'click', event => {
@@ -44,13 +51,34 @@ export class BoardCamera {
     const point = this.board.createSVGPoint(); point.x = x; point.y = y;
     return point.matrixTransform(matrix);
   }
+  maxZoom(matrix) {
+    const tokenPixels = this.tokenSize * Math.hypot(matrix.a, matrix.b);
+    return Math.max(1, this.base.width / this.view.width * MAX_ZOOMED_TOKEN_SIZE / tokenPixels);
+  }
+  resize() {
+    this.cancel();
+    if (!this.zoomed) return;
+    const matrix = this.board.getScreenCTM();
+    if (!matrix) return;
+    const zoom = this.base.width / this.view.width, limit = this.maxZoom(matrix);
+    if (zoom - limit < .000001) return;
+    const { x, y, width, height } = this.view;
+    this.zoomAt(limit, { x: x + width / 2, y: y + height / 2 });
+  }
   wheel(event) {
     if (!this.base || this.gesture || !this.canZoom() || !event.deltaY) return;
-    const anchor = this.location(event.clientX, event.clientY);
+    const matrix = this.board.getScreenCTM();
+    if (!matrix) return;
+    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? this.surface.clientHeight : 1);
+    const currentZoom = this.base.width / this.view.width;
+    const zoom = Math.max(1, Math.min(this.maxZoom(matrix), currentZoom * Math.exp(-Math.max(-500, Math.min(500, delta)) * .002)));
+    if (Math.abs(currentZoom - zoom) < .000001) return;
+    const anchor = this.location(event.clientX, event.clientY, matrix.inverse());
     if (!anchor) return;
     event.preventDefault();
-    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? this.surface.clientHeight : 1);
-    const zoom = Math.max(1, Math.min(4, this.base.width / this.view.width * Math.exp(-Math.max(-500, Math.min(500, delta)) * .002)));
+    this.zoomAt(zoom, anchor);
+  }
+  zoomAt(zoom, anchor) {
     const ratio = this.base.width / zoom / this.view.width;
     this.view = { x: anchor.x - (anchor.x - this.view.x) * ratio,
       y: anchor.y - (anchor.y - this.view.y) * ratio,
@@ -86,5 +114,5 @@ export class BoardCamera {
     this.surface.classList.remove('camera-panning');
     if (gesture && this.board.hasPointerCapture?.(gesture.id)) this.board.releasePointerCapture(gesture.id);
   }
-  destroy() { this.cancel(); this.listeners.forEach(remove => remove()); }
+  destroy() { this.cancel(); this.sizeObserver?.disconnect(); this.listeners.forEach(remove => remove()); }
 }

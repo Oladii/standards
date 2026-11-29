@@ -1708,7 +1708,7 @@ body.mobile-game dialog:not(#first-move-dialog)[open]{box-sizing:border-box;posi
           <p class="muted tiny">Нажми на фигуру и пустую клетку, чтобы переставить её. Палитра добавляет фигуры, ластик удаляет. «Рассчитать» проверяет бой один раз.</p>
           <button id="editor-done" class="button primary full">Готово</button>
         </div>
-        <div class="panel-footer"><div id="sound-control"><button id="sound-toggle" class="button subtle" type="button" aria-label="Громкость" aria-expanded="false" aria-controls="sound-scale" data-muted="false" title="Громкость: 50%"><span data-sound-icon="on" aria-hidden="true"></span><span data-sound-icon="off" aria-hidden="true"></span><span data-sound-icon="close" aria-hidden="true"></span></button><div id="sound-scale" hidden><input id="sound-volume" type="range" min="0" max="100" step="1" value="50" aria-label="Громкость"><output id="sound-value" for="sound-volume">50%</output></div></div><span class="version" id="app-version"><span><span id="version-number" data-rules-version="0.1.171">0.1.172</span><span id="version-channel"></span></span><span id="version-build" data-built-at="2026-11-29T00:53:57.064Z">29.11.2026</span></span></div>
+        <div class="panel-footer"><div id="sound-control"><button id="sound-toggle" class="button subtle" type="button" aria-label="Громкость" aria-expanded="false" aria-controls="sound-scale" data-muted="false" title="Громкость: 50%"><span data-sound-icon="on" aria-hidden="true"></span><span data-sound-icon="off" aria-hidden="true"></span><span data-sound-icon="close" aria-hidden="true"></span></button><div id="sound-scale" hidden><input id="sound-volume" type="range" min="0" max="100" step="1" value="50" aria-label="Громкость"><output id="sound-value" for="sound-volume">50%</output></div></div><span class="version" id="app-version"><span><span id="version-number" data-rules-version="0.1.171">0.1.172</span><span id="version-channel"></span></span><span id="version-build" data-built-at="2026-11-29T01:00:29.391Z">29.11.2026</span></span></div>
       </aside>
       <div class="arena-column">
         <div id="update-notice" class="update-notice" role="status" hidden>Доступно обновление игры.
@@ -3802,6 +3802,7 @@ const COMMANDER_ICON_PATH = '<path d="M3 9c0-4.3 4-7 9-7s9 2.7 9 7M6 9c0-2.5 2.7
 
 // Figma matrix 193:620 uses a 240px hex; the board uses a 64px hex.
 const TOKEN_UNIT_SCALE = 64 / 240;
+const TOKEN_BODY_SIZE = 240 * TOKEN_UNIT_SCALE;
 const TOKEN_TYPOGRAPHY = Object.freeze({statSize:80, damageSize:68, tracking:-.15, outsideStroke:5});
 // Ink centres in the user's latest 96px component containers: stat text y=2,
 // incoming text y=-1. The offsets preserve that vertical placement for every value.
@@ -3938,7 +3939,7 @@ function renderTokenBody(appearance, displayTeam = 0) {
   const side = displayTeam ? 'south' : 'north';
   const team = displayTeam ? 'red' : 'blue';
   const bodyKind = `body-${team}-leather`;
-  const body = tokenArtwork(bodyKind, tokenX(0), tokenY(0), 240 * TOKEN_UNIT_SCALE, 240 * TOKEN_UNIT_SCALE, 'token-body-image');
+  const body = tokenArtwork(bodyKind, tokenX(0), tokenY(0), TOKEN_BODY_SIZE, TOKEN_BODY_SIZE, 'token-body-image');
   const tint = `<circle class="token-team-tint ${side}" r="${85.5 * TOKEN_UNIT_SCALE}" fill="none"/>`;
   const emblemKind = `type-${appearance.type}-ivory`;
   const emblemLayout = TOKEN_EMBLEM_LAYOUT[appearance.type];
@@ -5319,10 +5320,12 @@ class BoardDrag {
   destroy() { this.cancel(); for (const remove of this.listeners) remove(); }
 }
 
+const MAX_ZOOMED_TOKEN_SIZE = 64; // CSS pixels
+
 // Presentation only: SVG coordinates and game state stay unchanged.
 class BoardCamera {
-  constructor({ board, surface, canPan = () => true, canZoom = () => true, onPan = () => {} }) {
-    Object.assign(this, { board, surface, canPan, canZoom, onPan });
+  constructor({ board, surface, tokenSize, canPan = () => true, canZoom = () => true, onPan = () => {} }) {
+    Object.assign(this, { board, surface, tokenSize, canPan, canZoom, onPan });
     this.doc = board.ownerDocument; this.win = this.doc.defaultView;
     this.listeners = [];
     const listen = (target, type, fn, options) => {
@@ -5335,7 +5338,12 @@ class BoardCamera {
     listen(this.win, 'pointerup', event => { if (event.pointerId === this.gesture?.id) this.cancel(); });
     listen(this.win, 'pointercancel', event => { if (event.pointerId === this.gesture?.id) this.cancel(); });
     listen(board, 'lostpointercapture', event => { if (event.pointerId === this.gesture?.id) this.cancel(); });
-    for (const type of ['blur', 'pagehide', 'resize']) listen(this.win, type, () => this.cancel());
+    for (const type of ['blur', 'pagehide']) listen(this.win, type, () => this.cancel());
+    listen(this.win, 'resize', () => this.resize());
+    if (this.win.ResizeObserver) {
+      this.sizeObserver = new this.win.ResizeObserver(() => this.resize());
+      this.sizeObserver.observe(board);
+    }
     listen(this.doc, 'visibilitychange', () => { if (this.doc.hidden) this.cancel(); });
     listen(this.doc, 'keydown', event => { if (event.key === 'Escape') this.cancel(); }, true);
     listen(this.doc, 'click', event => {
@@ -5365,13 +5373,34 @@ class BoardCamera {
     const point = this.board.createSVGPoint(); point.x = x; point.y = y;
     return point.matrixTransform(matrix);
   }
+  maxZoom(matrix) {
+    const tokenPixels = this.tokenSize * Math.hypot(matrix.a, matrix.b);
+    return Math.max(1, this.base.width / this.view.width * MAX_ZOOMED_TOKEN_SIZE / tokenPixels);
+  }
+  resize() {
+    this.cancel();
+    if (!this.zoomed) return;
+    const matrix = this.board.getScreenCTM();
+    if (!matrix) return;
+    const zoom = this.base.width / this.view.width, limit = this.maxZoom(matrix);
+    if (zoom - limit < .000001) return;
+    const { x, y, width, height } = this.view;
+    this.zoomAt(limit, { x: x + width / 2, y: y + height / 2 });
+  }
   wheel(event) {
     if (!this.base || this.gesture || !this.canZoom() || !event.deltaY) return;
-    const anchor = this.location(event.clientX, event.clientY);
+    const matrix = this.board.getScreenCTM();
+    if (!matrix) return;
+    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? this.surface.clientHeight : 1);
+    const currentZoom = this.base.width / this.view.width;
+    const zoom = Math.max(1, Math.min(this.maxZoom(matrix), currentZoom * Math.exp(-Math.max(-500, Math.min(500, delta)) * .002)));
+    if (Math.abs(currentZoom - zoom) < .000001) return;
+    const anchor = this.location(event.clientX, event.clientY, matrix.inverse());
     if (!anchor) return;
     event.preventDefault();
-    const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? this.surface.clientHeight : 1);
-    const zoom = Math.max(1, Math.min(4, this.base.width / this.view.width * Math.exp(-Math.max(-500, Math.min(500, delta)) * .002)));
+    this.zoomAt(zoom, anchor);
+  }
+  zoomAt(zoom, anchor) {
     const ratio = this.base.width / zoom / this.view.width;
     this.view = { x: anchor.x - (anchor.x - this.view.x) * ratio,
       y: anchor.y - (anchor.y - this.view.y) * ratio,
@@ -5407,7 +5436,7 @@ class BoardCamera {
     this.surface.classList.remove('camera-panning');
     if (gesture && this.board.hasPointerCapture?.(gesture.id)) this.board.releasePointerCapture(gesture.id);
   }
-  destroy() { this.cancel(); this.listeners.forEach(remove => remove()); }
+  destroy() { this.cancel(); this.sizeObserver?.disconnect(); this.listeners.forEach(remove => remove()); }
 }
 
 const unitPiece=(id,type,team,q,r)=>({id,type,team,q,r});

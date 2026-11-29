@@ -1,7 +1,7 @@
 import { BrowserAnalytics } from './browser-analytics.js';
 import { explainHint, createHintVoice } from './hint.js';
 import { boardNavigationTarget } from './board-navigation.js';
-import { renderTokenBody, HORN_ICON_PATH, COMMANDER_ICON_PATH } from './token-presentation.js';
+import { renderTokenBody, HORN_ICON_PATH, COMMANDER_ICON_PATH, TOKEN_BODY_SIZE } from './token-presentation.js';
 import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance, upgradeSelectedBalancePreset } from './rules.js';
 import { consumeNewGameRefresh, refreshNewGamePage, hasNewerGameVersion, needsNewGame, latestGameVersion } from './new-game-refresh.js';
 import { clone, key, cells, validateConfig, validateState, createGame, analyze, inspectCell, effective, reachable, movementArea, movementPath, shieldCanRetreat, archerHasEdgeBonus, move, pass, resolve } from './engine.js';
@@ -1777,8 +1777,8 @@ boardDrag = new BoardDrag({ board: $('#board'), canStart: draggablePiece,
   preview: previewDraggedPiece,
   finish: clearHover
 });
-boardCamera = new BoardCamera({ board: $('#board'), surface: $('.board-wrap'),
-  canZoom: () => !boardDrag?.gesture && !tableRattle?.active && !$('dialog[open]') && !docGuideOpen(),
+boardCamera = new BoardCamera({ board: $('#board'), surface: $('.board-wrap'), tokenSize: TOKEN_BODY_SIZE,
+  canZoom: () => boardSizeForConfig(config) !== 'small' && !boardDrag?.gesture && !tableRattle?.active && !$('dialog[open]') && !docGuideOpen(),
   canPan: event => !boardDrag?.gesture && !tableRattle?.active && !$('dialog[open]') && !docGuideOpen()
     && !draggablePiece(event.target.closest('[data-cell]')?.dataset.cell),
   onPan: clearHover });

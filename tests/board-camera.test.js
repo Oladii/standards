@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BoardCamera } from '../dist/board-camera.js';
 
-function setup() {
+function setup({ frameWidth = 2000 } = {}) {
   const emitter = () => ({ handlers: new Map(),
     addEventListener(type, fn) { this.handlers.set(type, [...this.handlers.get(type) || [], fn]); },
     removeEventListener(type, fn) { this.handlers.set(type, this.handlers.get(type).filter(value => value !== fn)); },
@@ -23,16 +23,22 @@ function setup() {
   board.setAttribute = (name, value) => {
     assert.equal(name, 'viewBox'); const [x, y, width, height] = value.split(' ').map(Number); view = { x, y, width, height };
   };
-  // Rendered SVG has a 100px left and 80px top offset and a 2x screen scale.
-  board.getScreenCTM = () => { const current = { ...view }; return { inverse: () => current }; };
+  // The viewport keeps the SVG aspect ratio and a 100px left and 80px top offset.
+  board.getScreenCTM = () => {
+    const scale = frameWidth / view.width, current = { ...view, scale };
+    return { a: scale, b: 0, inverse: () => current };
+  };
   board.createSVGPoint = () => ({ matrixTransform(matrix) {
-    return { x: matrix.x + (this.x - 100) * matrix.width / 2000, y: matrix.y + (this.y - 80) * matrix.height / 1600 };
+    return { x: matrix.x + (this.x - 100) / matrix.scale, y: matrix.y + (this.y - 80) / matrix.scale };
   } });
   board.setPointerCapture = () => { captured = true; }; board.hasPointerCapture = () => captured;
   board.releasePointerCapture = () => { captured = false; };
-  const camera = new BoardCamera({ board, surface, canZoom: () => !blocked, canPan: event => !blocked && event.target !== piece, onPan: () => pans++ });
+  const tokenSize = 16;
+  const camera = new BoardCamera({ board, surface, tokenSize, canZoom: () => !blocked, canPan: event => !blocked && event.target !== piece, onPan: () => pans++ });
   const bounds = { x: 0, y: 0, width: 1000, height: 800 }; camera.setBounds(bounds);
   return { camera, bounds, board, doc, win, surface, empty, piece, view: () => view, captured: () => captured, pans: () => pans,
+    tokenPixels: () => tokenSize * board.getScreenCTM().a,
+    resize: width => { frameWidth = width; win.emit('resize'); },
     block: () => { blocked = true; }, wheel: values => surface.emit('wheel', values),
     down: values => doc.emit('pointerdown', { target: empty, ...values }),
     move: values => win.emit('pointermove', { clientX: 700, ...values }),
@@ -40,14 +46,28 @@ function setup() {
 }
 const near = (a, b) => assert.ok(Math.abs(a - b) < .00001, `${a} != ${b}`);
 
-test('wheel anchors to the cursor in SVG coordinates, preserves aspect and clamps zoom', () => {
+test('wheel anchors to the cursor, preserves aspect and stops at 64 screen pixels per token', () => {
   const ui = setup(); assert.equal(ui.wheel().defaultPrevented, true);
   let view = ui.view(); near(view.x + .2 * view.width, 200); near(view.y + .2 * view.height, 160);
   near(view.width / view.height, 1.25); assert.ok(ui.camera.zoomed);
   for (let i = 0; i < 20; i++) ui.wheel();
-  near(ui.view().width, 250);
+  near(ui.tokenPixels(), 64);
+  assert.equal(ui.wheel().defaultPrevented, undefined);
   for (let i = 0; i < 20; i++) ui.wheel({ deltaY: 500 });
   assert.deepEqual(ui.view(), ui.bounds); assert.equal(ui.camera.zoomed, false);
+});
+test('different fit scales reach the same token size and resize respects the cap', () => {
+  for (const frameWidth of [1200, 2000, 3000]) {
+    const ui = setup({ frameWidth });
+    for (let i = 0; i < 10; i++) ui.wheel();
+    near(ui.tokenPixels(), 64);
+  }
+  const ui = setup();
+  for (let i = 0; i < 4; i++) ui.wheel();
+  ui.resize(3000); near(ui.tokenPixels(), 64);
+  ui.resize(4500);
+  assert.deepEqual(ui.view(), ui.bounds);
+  assert.equal(ui.wheel().defaultPrevented, undefined);
 });
 test('wheel line/page units work and unavailable gestures leave browser input untouched', () => {
   for (const deltaMode of [0, 1, 2]) { const ui = setup(); ui.wheel({ deltaMode }); assert.ok(ui.camera.zoomed); }
