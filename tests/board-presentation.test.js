@@ -375,6 +375,7 @@ test('all six ivory emblems keep the correct team leather when the board perspec
         const token = renderTokenBody({ type, facingTeam }, team);
         assert.match(token, new RegExp(`data-artwork="body-${color}-leather"`));
         assert.ok(token.includes(`data-artwork="type-${type}-ivory" href="data:image/png;base64,`));
+        assert.doesNotMatch(token, /ivory-relief-filter/);
       }
     }
   }
