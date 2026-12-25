@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GameRecorder } from '../dist/game-archive.js';
-import { DEFAULT_CONFIG } from '../dist/rules.js';
+import { DEFAULT_CONFIG, CAVALRY_CONFIG, SMALL_PLAYTEST_CONFIG, WIDE_PLAYTEST_CONFIG } from '../dist/rules.js';
 import { createGame, validateConfig, validateState } from '../dist/engine.js';
 
 const archiveCopy = value => value === undefined ? undefined : JSON.parse(JSON.stringify(value));
@@ -838,4 +838,18 @@ test('archive roundtrip retains the complete local13 army and optional universal
   assert.deepEqual(stored.create.initial.config.stats.horn,DEFAULT_CONFIG.stats.horn);
   assert.equal(stored.create.initial.state.pieces.filter(p=>p.type==='horn').length,2);
   recorder.close();
+});
+
+test('archive sends the complete release presets and both cavalry types without extra fields', async () => {
+  for (const config of [CAVALRY_CONFIG, SMALL_PLAYTEST_CONFIG, WIDE_PLAYTEST_CONFIG]) {
+    const server = archiveServer(), harness = archiveHarness({ fetch: server.fetch });
+    const recorder = new GameRecorder(harness.options);
+    const state = createGame(config);
+    await recorder.start({ ...archiveFixture(), config: { ...config, annotation:'private' }, state });
+    await recorder.flush();
+    const [game] = server.games.values();
+    assert.deepEqual(game.create.initial.config, config);
+    assert.deepEqual(game.create.initial.state, state);
+    recorder.close();
+  }
 });

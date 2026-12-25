@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { DEFAULT_CONFIG, TYPES, LABELS } from '../dist/rules.js';
-import { createGame, move, reachable, inspectCell, movementPath, analyze } from '../dist/engine.js';
+import { CAVALRY_CONFIG, DEFAULT_CONFIG, SMALL_PLAYTEST_CONFIG, TYPES, LABELS } from '../dist/rules.js';
+import { isCombatUnit, createGame, move, reachable, inspectCell, movementPath, analyze } from '../dist/engine.js';
 import { createMovementPlan } from '../dist/move-animation.js';
 import { hexGridPoint } from '../dist/board-presentation.js';
 
@@ -33,7 +33,7 @@ function setup({ mobile = true } = {}) {
     currentDeaths: [], deathEffectTimer: null, movement: null, combat: null, reviewTurn: null, reviewLoading: false, reviewRequest: 0, reviewingTurn: false, selected: null, hover: null, inspection: null,
     lastTurn: null, history: [], log: [], gameVersion: 'test', CURRENT_GAME_VERSION: 'test', firstMove: 'north', humanTeam: 0,
     BOT_DIFFICULTIES: { training: { label: 'Неопытный' }, normal: { label: 'Опытный' }, hard: { label: 'Воевода' } }, botDifficulty: 'training', previousGame: null, startPreferences: null, ready: true, available: [],
-    inspectCell, analyze, clone: structuredClone, DEFAULT_CONFIG, TYPES, LABELS, icon: () => '<svg></svg>', createGame, hexGridPoint, TEAM_NAMES: ['Синие', 'Красные'], clearTimeout() {}, clearHint() {},
+    isCombatUnit, inspectCell, analyze, clone: structuredClone, START_GAME_CONFIG: CAVALRY_CONFIG, DEFAULT_CONFIG, TYPES, LABELS, icon: () => '<svg></svg>', createGame, hexGridPoint, TEAM_NAMES: ['Синие', 'Красные'], clearTimeout() {}, clearHint() {},
     plural(n, forms) { return n % 100 >= 11 && n % 100 <= 14 ? forms[2] : n % 10 === 1 ? forms[0] : n % 10 >= 2 && n % 10 <= 4 ? forms[1] : forms[2]; }, toast() {},
     cancelMovement() { calls.push(['cancel']); context.roomMovePreview = null; context.movement = null; context.combat = null; },
     resetBotContext() { context.lastTurn = null; context.reviewingTurn = false; context.movement = null; },
@@ -45,6 +45,7 @@ function setup({ mobile = true } = {}) {
   });
   vm.runInContext(source('function boardSizeForConfig(', 'function rememberStartChoice(') + declaration('point') + '\n' + declaration('currentSnapshot') + '\n' + declaration('humanCanMove') + '\n' + declaration('docGuideOpen') + '\n'
     + source('function cancelBattleIntro()', 'function cancelBot()')
+    + source('function modeUnitTypes(', 'function unitReferenceMarkup(')
     + source('function matchResult(', 'function renderUpdateNotice(') + source('function savedRoomReference()', '\nconst statFields ='), context);
   return { context, $, storage, calls, timers, location };
 }
@@ -609,6 +610,33 @@ test('first move checkbox is available while waiting and carries the choice with
     ui.context.botDifficulty = difficulty; ui.context.renderScoreboard(ui.context.state);
     assert.match(ui.$('#scoreboard').innerHTML, new RegExp(`aria-label="Синие"><div class="team-card-heading"><span class="team-title">${label} играет за Синих`));
     assert.doesNotMatch(ui.$('#scoreboard').innerHTML, /воевода бот/);
+  }
+});
+
+test('scoreboard omits types excluded by the deployment and keeps zero counts after casualties', () => {
+  for (const mobile of [false, true]) {
+    const { context, $ } = setup({ mobile });
+    context.playMode = 'bot';
+    const commanders = () => $('#scoreboard').innerHTML.match(/data-unit-type="scoutLamp"[^>]+/g) ?? [];
+    const standardRoster = createGame(DEFAULT_CONFIG);
+    const afterCombat = { ...standardRoster, ply: 1, pieces: standardRoster.pieces.filter(piece => piece.type !== 'scoutLamp') };
+    context.renderScoreboard(afterCombat);
+    assert.equal(commanders().length, 2);
+    assert.ok(commanders().every(row => row.includes('aria-label="Командир: 0"')));
+
+    context.config = SMALL_PLAYTEST_CONFIG;
+    const smallRoster = createGame(context.config);
+    context.renderScoreboard(smallRoster);
+    assert.equal(commanders().length, 0);
+    assert.equal(($('#scoreboard').innerHTML.match(/class="team-unit /g) ?? []).length, 10);
+
+    context.positionKind = 'custom';
+    context.history = [{ state: { ...standardRoster, pieces: standardRoster.pieces.filter(piece => piece.type !== 'horn') } }];
+    context.state = { ...afterCombat, pieces: afterCombat.pieces.filter(piece => piece.type !== 'horn') };
+    context.renderScoreboard(context.state);
+    assert.equal(commanders().length, 2);
+    assert.ok(commanders().every(row => row.includes('aria-label="Командир: 0"')));
+    assert.doesNotMatch($('#scoreboard').innerHTML, /data-unit-type="horn"/);
   }
 });
 test('when neither wants the first move only the selected starter sees the notice', () => {

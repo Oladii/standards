@@ -95,8 +95,8 @@ body.mobile-game,.mobile-game main,.mobile-game .arena-top,.mobile-game .arena,.
 .mobile-context .hint-thinking{color:inherit}
 .mobile-context .hint-thinking span{display:inline;min-width:0}
 .mobile-context .hint-bubble::after{content:none}
-#aura-caption{margin:0;padding:8px 20px;font-size:14px;font-weight:500;line-height:20px;text-align:center;color:var(--ink);overflow-wrap:anywhere}
-#aura-caption:empty{display:none}
+:is(#aura-caption,#unit-caption){margin:0;padding:8px 20px;font-size:14px;font-weight:500;line-height:20px;text-align:center;color:var(--ink);overflow-wrap:anywhere}
+:is(#aura-caption,#unit-caption):empty{display:none}
 .arena:has(#result-new-game:not([hidden])) .mobile-context{display:none}
 .arena-column:has(#result-new-game:not([hidden])) .mobile-turn #move-counter{white-space:normal}
 .board-footer:has(>#move-actions:not([hidden]))>:not(#move-actions){display:none}

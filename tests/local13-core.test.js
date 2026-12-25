@@ -71,7 +71,7 @@ test('teaching and advice policies preserve checked evaluation weights, alpha-be
   // Route selection stays frozen. Evaluation is compared numerically below
   // so allocation optimizations can preserve its exact floating point scores.
   assert.equal(section(current, 'function coordinationRoutes(', '/**\n * Pure browser/worker'), section(frozen, 'function coordinationRoutes(', '/**\n * Pure browser/worker'));
-  assert.equal(current.match(/const PIECE_VALUES = .*;/)[0], frozen.match(/const PIECE_VALUES = .*;/)[0]);
+  assert.equal(current.match(/const PIECE_VALUES = .*;/)[0], frozen.match(/const PIECE_VALUES = .*;/)[0].replaceAll('attackLamp:', 'rider:4,heavy:6,attackLamp:'));
   assert.equal(current.match(/const ROOT_BEAM = .*;/)[0], frozen.match(/const ROOT_BEAM = .*;/)[0]);
   assert.equal(fs.readFileSync(new URL('../dist/defensive-selection.mjs',import.meta.url),'utf8'), fs.readFileSync(new URL('outputs/formation-bot-fix-2026-11-12/source/defensive-selection.mjs',root),'utf8'));
 });

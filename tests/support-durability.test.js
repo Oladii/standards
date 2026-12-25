@@ -23,7 +23,7 @@ test('support survives a bare arrow and a banner protects it from a supported ar
  assert.deepEqual([info([target,enemy,drum,banner]).fortitude,info([target,enemy,drum,banner]).incoming,info([target,enemy,drum,banner]).dead],[4,3,false]);
 });
 test('the commander uses the approved helmet on the board and keeps the reference panel icon',()=>{
- const app=fs.readFileSync(new URL('../dist/app.js',import.meta.url),'utf8');
+ const app=fs.readFileSync(new URL('../dist/token-presentation.js',import.meta.url),'utf8');
  assert.match(app,/scoutLamp: COMMANDER_ICON_PATH/);
  const token=renderTokenBody({type:'scoutLamp',veteran:false},0);
  assert.match(token,/class="piece-icon"/);

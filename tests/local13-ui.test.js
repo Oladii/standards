@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { DEFAULT_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, updateSavedBalance } from '../dist/rules.js';
+import { CAVALRY_CONFIG, DEFAULT_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, updateSavedBalance } from '../dist/rules.js';
 import { analyze, effective, validateConfig, shieldCanRetreat, archerHasEdgeBonus } from '../dist/engine.js';
 import { alliedBonusDetails, unitAppearance, unitStatParts, auraKind, auraCircleMarkup } from '../dist/board-presentation.js';
-import { renderTokenBody, COMMANDER_ICON_PATH } from '../dist/token-presentation.js';
+import { renderTokenBody, ICON_PATHS, COMMANDER_ICON_PATH } from '../dist/token-presentation.js';
 import { renderUnitExamples } from '../dist/onboarding-units.js';
 import { createShowcaseBattle, renderShowcaseBattle } from '../dist/onboarding-showcase.js';
 
@@ -21,13 +21,18 @@ test('horn uses the ivory emblem on the blue leather body', () => {
   assert.doesNotMatch(markup, /undefined/);
 });
 
-test('source breakdown attributes the drum movement bonus to every recipient type', () => {
+test('medium drum bonuses exclude all four support types in the source breakdown', () => {
   for (const type of TYPES) {
     const target = { id: 'target', type, team: 0, q: 1, r: 0 };
     const source = { id: 'drum', type: 'attackLamp', team: 0, q: 0, r: 0 };
     const state = position([target, source]);
-    const details = alliedBonusDetails(target, state, DEFAULT_CONFIG);
-    assert.equal(effective(target, state, DEFAULT_CONFIG).move, DEFAULT_CONFIG.stats[type].move + 1, type);
+    const details = alliedBonusDetails(target, state, CAVALRY_CONFIG);
+    if (['defenseLamp','horn','attackLamp','scoutLamp'].includes(type)) {
+      assert.equal(effective(target, state, CAVALRY_CONFIG).move, 2, type);
+      assert.deepEqual(details, []);
+      continue;
+    }
+    assert.equal(effective(target, state, CAVALRY_CONFIG).move, CAVALRY_CONFIG.stats[type].move + 1, type);
     assert.equal(details.find(detail => detail.source.id === 'drum')?.bonuses.move, 1, type);
     assert.equal(details.find(detail => detail.source.id === 'drum')?.bonuses.damage, 0, type);
   }
@@ -36,7 +41,7 @@ test('source breakdown attributes the drum movement bonus to every recipient typ
 test('horn damage and common shield defense appear in the actual source breakdown', () => {
   const target = { id: 'target', type: 'archer', team: 0, q: 0, r: 0 };
   const state = position([target, { id: 'horn', type: 'horn', team: 0, q: 1, r: 0 }, { id: 'shield', type: 'shield', team: 0, q: 0, r: 1 }]);
-  const details = alliedBonusDetails(target, state, DEFAULT_CONFIG);
+  const details = alliedBonusDetails(target, state, CAVALRY_CONFIG);
   assert.equal(details.find(detail => detail.source.id === 'horn')?.bonuses.damage, 1);
   assert.equal(details.find(detail => detail.source.id === 'shield')?.bonuses.fortitude, 1);
   assert.equal(effective(target, state, DEFAULT_CONFIG).damage, 3);
@@ -48,7 +53,7 @@ test('horn damage and common shield defense appear in the actual source breakdow
 });
 
 test('settings round trip all six types and preserve archived configurations without horn', () => {
-  for (const input of [DEFAULT_CONFIG, PREVIOUS_LOCAL_CONFIG]) {
+  for (const input of [DEFAULT_CONFIG, PREVIOUS_LOCAL_CONFIG, CAVALRY_CONFIG]) {
     const config = structuredClone(input);
     const form = { elements: Object.fromEntries(['geometry', 'size', 'auraDefenseCap', 'victoryCondition', 'deploymentOffset', 'drumShieldMoveBonus'].map(name => [name, { value: '' }])) };
     const nodes = { '#settings-form': form, '#size-label': {}, '#settings-error': {}, '#drum-move-label': {}, '#drum-move-help': {} };
@@ -65,6 +70,17 @@ test('settings round trip all six types and preserve archived configurations wit
     context.fillSettings(config);
     const next = context.settingsFromForm();
     assert.deepEqual(next.stats, config.stats);
+    if (input === CAVALRY_CONFIG) {
+      assert.equal(form.elements['stats.attackLamp.rangeBonus'],undefined);
+      assert.equal(next.stats.attackLamp.rangeBonus,0);
+      assert.equal(form.elements['stats.horn.rangeBonus'],undefined);
+      assert.equal(next.stats.horn.rangeBonus,0);
+      assert.equal(form.elements['stats.scoutLamp.rangeBonus'].value,'1');
+      assert.equal(form.elements['stats.scoutLamp.damage'].value,'0');
+      assert.equal(form.elements['stats.scoutLamp.range'].value,'0');
+      assert.equal(next.isolateSupport, true);
+      assert.match(nodes['#drum-move-label'].textContent, /боевых фигур/);
+    }
     assert.equal(next.army.horns, config.army.horns ?? 0);
     if (input === DEFAULT_CONFIG) {
       assert.equal(form.elements['army.horns'].value, '1');
@@ -77,9 +93,9 @@ test('settings round trip all six types and preserve archived configurations wit
 });
 
 test('interactive training opens directly and production retains its original saved game namespace', () => {
-  assert.match(app, /const STORAGE = archiveIsSite \? 'lamps-prototype-v1' : 'lamps-local-wide-board-v4'/);
+  assert.match(app, /const STORAGE = archiveIsSite \? 'lamps-prototype-v1' : 'lamps-local-r5-5-4-mixed'/);
   const storageDeclaration=app.match(/^const STORAGE = .*;$/m)[0];
-  for(const [site,expected]of [[true,'lamps-prototype-v1'],[false,'lamps-local-wide-board-v4']]){const context=vm.createContext({ hint: null,archiveIsSite:site});assert.equal(vm.runInContext(storageDeclaration+'\nSTORAGE',context),expected);}
+  for(const [site,expected]of [[true,'lamps-prototype-v1'],[false,'lamps-local-r5-5-4-mixed']]){const context=vm.createContext({ hint: null,archiveIsSite:site});assert.equal(vm.runInContext(storageDeclaration+'\nSTORAGE',context),expected);}
   assert.doesNotMatch(app, /localStorage\.(?:removeItem|clear)\(/);
   assert.doesNotMatch(app, /next\.stats\.attackLamp\.damage = 2/);
   assert.match(app, /createGuideController\(\{/);
@@ -96,7 +112,7 @@ test('commander reuses the established helmet and keeps the scout mechanics iden
   const markup = renderTokenBody({ type: 'scoutLamp', veteran: false }, 1);
   assert.match(COMMANDER_ICON_PATH, /M3 9c0-4\.3 4-7 9-7/);
   assert.match(markup, /data-artwork="type-scoutLamp-ivory" href="data:image\/png;base64,/);
-  assert.match(app, /scoutLamp: COMMANDER_ICON_PATH/);
+  assert.equal(ICON_PATHS.scoutLamp, COMMANDER_ICON_PATH);
   assert.doesNotMatch(html, /[Рр]азведчик|бинокл/);
 });
 
@@ -152,7 +168,7 @@ test('loading revision20 arms the current commander without rebuilding the posit
 });
 
 
-test('the commander source panel keeps move, damage and defense bonuses while excluding range growth', () => {
+test('the commander panel distinguishes independent attacks and support with a veteran', () => {
   const target = { id: 'commander', type: 'scoutLamp', team: 0, q: 0, r: 0 };
   const state = position([target, { id: 'veteran', type: 'shield', team: 0, q: 1, r: 0, reachedFarEdge: true }, { id: 'drummer', type: 'attackLamp', team: 0, q: 0, r: 1 }]);
   const details = alliedBonusDetails(target, state, DEFAULT_CONFIG);
@@ -162,6 +178,10 @@ test('the commander source panel keeps move, damage and defense bonuses while ex
   assert.equal(veteran.bonuses.damage, 1);
   assert.equal(veteran.bonuses.fortitude, 1);
   assert.equal(details.find(detail => detail.source.id === 'drummer').bonuses.move, 1);
+  const support = alliedBonusDetails(target, state, CAVALRY_CONFIG);
+  assert.deepEqual(support.map(d => d.source.id), ['veteran']);
+  assert.equal(support[0].bonuses.range, 1);
+  assert.equal(effective(target, state, CAVALRY_CONFIG).move, 2);
   const legacy = structuredClone(PREVIOUS_LOCAL_CONFIG);
   const legacyDetails = alliedBonusDetails(target, state, legacy);
   assert.equal(legacyDetails.find(detail => detail.source.id === 'veteran').bonuses.range, 1);

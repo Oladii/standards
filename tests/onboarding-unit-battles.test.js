@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyze, move, inspectCell, shieldCanRetreat } from '../dist/engine.js';
-import { DEFAULT_CONFIG } from '../dist/rules.js';
+import { analyze, move, movementPath, inspectCell, shieldCanRetreat } from '../dist/engine.js';
+import { CAVALRY_CONFIG } from '../dist/rules.js';
 import { renderUnitBadges } from '../dist/board-presentation.js';
 import { ShowcaseBattle, createUnitBattle, renderShowcaseBattle, UNIT_BATTLE_SCENES } from '../dist/onboarding-showcase.js';
 import { renderUnitExamples } from '../dist/onboarding-units.js';
@@ -37,7 +37,7 @@ test('all unit demos reveal only a reset control once a move has been made',()=>
     assert.match(markup,new RegExp(`id="${sceneKey}-effects"`));
     assert.match(markup,new RegExp(`id="${sceneKey}-damage-arrow-north"`));
     assert.doesNotMatch(markup,/id="training-|url\(#training-/);
-    assert.deepEqual(createUnitBattle(sceneKey).config.stats,DEFAULT_CONFIG.stats);
+    assert.deepEqual(createUnitBattle(sceneKey).config.stats,CAVALRY_CONFIG.stats);
   }
 });
 
@@ -146,18 +146,18 @@ test('drum must approach first, then its bonus lets the shield reach and kill th
 test('horn damage and commander range are both necessary for the archer to kill the out-of-range target',()=>{
   const {battle,play}=setup('unit-archer');
   const initial=structuredClone(battle.position),report=analyze(initial,battle.config);
-  assert.equal(report.get('archer').damage,3);assert.equal(report.get('archer').range,4);
+  assert.equal(report.get('archer').damage,3);assert.equal(report.get('archer').range,3);
   assert.equal(report.get('enemy').incoming,0);
   const expected=move(initial,battle.config,'commander',{q:-1,r:1});
   const forecast=inspectCell(initial,battle.config,{q:-1,r:1},'commander');
-  assert.equal(expected.report.get('archer').range,5);assert.equal(expected.report.get('archer').damage,3);
+  assert.equal(expected.report.get('archer').range,4);assert.equal(expected.report.get('archer').damage,3);
   assert.deepEqual(expected.report.get('enemy').attackers.map(a=>a.id),['archer']);
   assert.equal(expected.report.get('enemy').incoming,3);assert.equal(expected.report.get('enemy').dead,true);
   const withoutHorn={...forecast.position,pieces:forecast.position.pieces.filter(p=>p.id!=='horn')};
   assert.equal(analyze(withoutHorn,battle.config).get('enemy').incoming,2);
   assert.equal(analyze(withoutHorn,battle.config).get('enemy').dead,false);
   const withoutCommander={...forecast.position,pieces:forecast.position.pieces.filter(p=>p.id!=='commander')};
-  assert.equal(analyze(withoutCommander,battle.config).get('archer').range,4);
+  assert.equal(analyze(withoutCommander,battle.config).get('archer').range,3);
   assert.equal(analyze(withoutCommander,battle.config).get('enemy').incoming,0);
   play();assert.deepEqual(battle.position,expected.state);assert.equal(battle.position.winner,1);
   battle.restart();assert.deepEqual(battle.position,initial);
@@ -190,7 +190,7 @@ test('flag aura is the only difference between a surviving defender and lethal i
   assert.equal(before.get('enemy').dead,false);
   const action=battle.expectedAction;
   assert.equal(action.id,'flag');
-  const kept=move(initial,battle.config,'flag',{q:1,r:1});
+  const kept=move(initial,battle.config,'flag',{q:1,r:0});
   assert.equal(kept.report.get('blue').dead,false);
   const forecast=inspectCell(initial,battle.config,action.to,action.id);
   assert.equal(forecast.report.get('blue').incoming,5);
@@ -226,4 +226,33 @@ test('four shields form a semicircle and the rear shield strengthens the formati
   play();assert.deepEqual(battle.position,expected.state);assert.equal(battle.phase,'finished');
   assert.equal(battle.position.pieces.length,5);
   battle.restart();assert.deepEqual(battle.position,initial);
+});
+
+test('mounted archer crosses a guard in two steps, advances one more and shoots both exposed targets',()=>{
+  const {battle,play}=setup('unit-rider');
+  const {position,config,actions:[{id,to}]}=battle;
+  const path=movementPath(position.pieces.find(p=>p.id===id),position,config,to);
+  assert.deepEqual(path.map(p=>[p.q,p.r]),[[0,2],[0,1],[0,0],[0,-1]]);
+  const {report}=inspectCell(position,config,to,id);
+  const unit=report.get(id);
+  assert.deepEqual([unit.move,unit.damage,unit.range,unit.fortitude,unit.incoming,unit.dead],[3,3,2,3,2,false]);
+  for (const target of ['drum','bow']) assert.equal(report.get(target).incoming,3);
+  play();
+  assert.deepEqual(battle.position.pieces.map(p=>p.id),['rider','guard']);
+  assert.equal(battle.phase,'finished');
+});
+
+test('heavy hits both adjacent shields and falls to their simultaneous response',()=>{
+  const {battle,play}=setup('unit-heavy');
+  const {position,config,actions:[{id,to}]}=battle;
+  const {report}=inspectCell(position,config,to,id);
+  for(const key of ['left','right']){
+    const unit=report.get(key);
+    assert.deepEqual([unit.incoming,unit.fortitude,unit.dead],[6,6,true]);
+  }
+  const heavy=report.get(id);
+  assert.deepEqual([heavy.move,heavy.damage,heavy.range,heavy.fortitude,heavy.incoming,heavy.dead],[3,6,1,4,10,true]);
+  play();
+  assert.deepEqual(battle.position.pieces.map(p=>p.id),['flag']);
+  assert.equal(battle.phase,'finished');
 });

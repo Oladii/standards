@@ -186,7 +186,7 @@ test('historical configs keep old replay rules and malformed tracking is rejecte
 
 test('Basics contains the proofread user wording and mutual-defeat rules', () => {
   const source = fs.readFileSync(new URL('../dist/guide-controller.js', import.meta.url), 'utf8').replaceAll('\u00a0', ' ');
-  for (const text of ['Как играть', 'Как проиграть', 'Не надо показывать своим фишкам кого бить', 'приводит к немедленному поражению', 'погибли все лучники и щитоносцы', 'поражением обеих сторон', '100 ходов подряд без гибели фигур', 'Ничьих нет. Ничья — это когда обе стороны проиграли.']) assert.ok(source.includes(text), text);
+  for (const text of ['Как играть', 'Как проиграть', 'Не надо показывать своим фишкам кого бить', 'приводит к немедленному поражению', 'погибли все боевые фигуры', 'К боевым относятся щитоносцы и лукари.', 'На среднем поле к ним добавляются конные лучники и тяжёлая конница.', 'поражением обеих сторон', '100 ходов подряд без гибели фигур', 'Ничьих нет. Ничья — это когда обе стороны проиграли.']) assert.ok(source.includes(text), text);
   assert.ok(!source.includes('первое получение ветеранства'));
   assert.ok(source.includes('Если атакованная фигура выжила, этот урон не переносится на следующий ход.'));
 });

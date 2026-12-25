@@ -1,0 +1,24 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="21" height="22" viewBox="0 0 21 22" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<g id="Cursor">
+<g id="Imported Layers Copy 4" filter="url(#filter0_d_0_22)">
+<use xlink:href="#stroke0_0_22" fill="white"/>
+<mask id="stroke1_0_22" maskUnits="userSpaceOnUse" x="3" y="2" width="15" height="16" fill="black">
+<rect fill="white" x="3" y="2" width="15" height="16"/>
+<use xlink:href="#stroke0_0_22"/>
+</mask>
+<path d="M14 17L13 15L12 17H8V15.9635C8 15.1447 4.79985 12.8634 4.79985 12.8634C4.3581 12.5352 4 11.8277 4 11.2704V7.66667C4 6.52126 4.8955 5.59259 6 5.59259V8.7037H7V3.86437C7 3.38681 7.373 3 7.8335 3C8.754 3 9.5 3.77363 9.5 4.72822V4.38289C9.5 3.90533 9.873 3.51852 10.3335 3.51852C11.254 3.51852 12 4.29215 12 5.24674V4.90141C12 4.42385 12.373 4.03704 12.8335 4C13.754 4.03704 14.5 4.81067 14.5 5.76526V5.41993C14.5 4.94237 14.873 4.55556 15.3335 4.55556C16.254 4.55556 17 5.32919 17 6.28378V11.0043C17 11.5542 16.7627 12.3812 16.4745 12.8573C16.4745 12.8573 15 15.1447 15 15.9635V17H14ZM10 9L11 9V13H10V9V9ZM12 9L13 9V13H12V9V9ZM14 9L15 9V13H14V9V9Z" stroke-width="2" stroke="black" stroke-opacity="0.8" mask="url(#stroke1_0_22)"/>
+</g>
+</g>
+<defs>
+<filter id="filter0_d_0_22" x="0" y="0" width="21" height="22" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="1"/>
+<feGaussianBlur stdDeviation="1.5"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.2 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_0_22"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_0_22" result="shape"/>
+</filter>
+<path id="stroke0_0_22" d="M14 17L13 15L12 17H8V15.9635C8 15.1447 4.79985 12.8634 4.79985 12.8634C4.3581 12.5352 4 11.8277 4 11.2704V7.66667C4 6.52126 4.8955 5.59259 6 5.59259V8.7037H7V3.86437C7 3.38681 7.373 3 7.8335 3C8.754 3 9.5 3.77363 9.5 4.72822V4.38289C9.5 3.90533 9.873 3.51852 10.3335 3.51852C11.254 3.51852 12 4.29215 12 5.24674V4.90141C12 4.42385 12.373 4.03704 12.8335 4C13.754 4.03704 14.5 4.81067 14.5 5.76526V5.41993C14.5 4.94237 14.873 4.55556 15.3335 4.55556C16.254 4.55556 17 5.32919 17 6.28378V11.0043C17 11.5542 16.7627 12.3812 16.4745 12.8573C16.4745 12.8573 15 15.1447 15 15.9635V17H14ZM10 9H11V13H10V9V9ZM12 9H13V13H12V9V9ZM14 9H15V13H14V9V9Z" fill-rule="evenodd" clip-rule="evenodd"/>
+</defs>
+</svg>

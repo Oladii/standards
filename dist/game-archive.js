@@ -15,17 +15,17 @@ const ArchivePending = game => !game.created || game.events.length > 0;
 // Version 1 wire fields mirror rules.js / engine.js and the intake validator.
 // Keep this projection separate from game validation: imported annotations are
 // permitted by the game, but must never enter archive requests.
-const ArchivePieceTypes = ['shield', 'archer', 'attackLamp', 'defenseLamp', 'scoutLamp', 'horn'];
+const ArchivePieceTypes = ['shield', 'archer', 'rider', 'heavy', 'attackLamp', 'defenseLamp', 'scoutLamp', 'horn'];
 const ArchiveStatFields = ['move', 'damage', 'range', 'fortitude', 'aura', 'damageBonus', 'rangeBonus', 'defenseBonus'];
 const ArchivePick = (value, fields) => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
   return Object.fromEntries(fields.filter(field => Object.hasOwn(value, field)).map(field => [field, value[field]]));
 };
 const ArchiveConfig = value => {
-  const config = ArchivePick(value, ['version', 'geometry', 'size', 'army', 'stats', 'experiments', 'shieldPromotion', 'auraDefenseCap', 'victoryCondition', 'deploymentOffset', 'shieldDefenseOnly', 'drumShieldMoveBonus', 'centerArchers', 'drumMoveAllies', 'archerEdgeDamageBonus', 'drawRules']);
+  const config = ArchivePick(value, ['version', 'geometry', 'size', 'army', 'stats', 'experiments', 'shieldPromotion', 'auraDefenseCap', 'victoryCondition', 'deploymentOffset', 'shieldDefenseOnly', 'drumShieldMoveBonus', 'centerArchers', 'drumMoveAllies', 'archerEdgeDamageBonus', 'drawRules', 'isolateSupport', 'boardPreset', 'hexSideExtension', 'nonStackingSupportAuras']);
   if (!config || typeof config !== 'object' || Array.isArray(config)) return config;
   if (Object.hasOwn(config, 'drawRules')) config.drawRules = ArchivePick(config.drawRules, ['repetition', 'noProgress', 'progress', 'outcome']);
-  if (Object.hasOwn(config, 'army')) config.army = ArchivePick(config.army, ['groups', 'shields', 'archers', 'attackLamps', 'defenseLamps', 'scoutLamps', 'centralShields', 'rearArchers', 'rearShields', 'rearSupportOffset', 'horns']);
+  if (Object.hasOwn(config, 'army')) config.army = ArchivePick(config.army, ['groups', 'shields', 'archers', 'attackLamps', 'defenseLamps', 'scoutLamps', 'centralShields', 'rearArchers', 'rearShields', 'rearSupportOffset', 'horns', 'riders', 'heavy']);
   if (Object.hasOwn(config, 'stats')) {
     config.stats = ArchivePick(config.stats, ArchivePieceTypes);
     if (config.stats && typeof config.stats === 'object') for (const type of ArchivePieceTypes) {

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import { routePage } from '../mobile/build.mjs';
+import { CAVALRY_CONFIG, LABELS } from '../dist/rules.js';
+import { effective, shieldCanRetreat } from '../dist/engine.js';
 
 const root = new URL('../docs/', import.meta.url);
 const base = 'https://oladii.github.io/standards/';
@@ -32,6 +34,7 @@ test('both published entries contain the same release, room bootstrap and bot wo
   const [desktop, mobile, manifest] = await Promise.all(['index.html', 'mobile.html', 'version.json'].map(file => readFile(new URL(file, root), 'utf8')));
   const { version, rulesVersion } = JSON.parse(manifest);
   for (const page of [desktop, mobile]) {
+    assert.ok(page.includes('<title>Битва знамён</title>'));
     assert.ok(page.includes(`id="version-number" data-rules-version="${rulesVersion}">${version}</span><span id="version-channel"></span>`));
     const buildStamp = page.match(/id="version-build" data-built-at="([^"]+)">(\d{2}\.\d{2}\.\d{4})<\/span>/);
     assert.ok(buildStamp, 'published entries show a date without the time');
@@ -59,4 +62,41 @@ test('the mobile home logo shares the preloaded image at each pixel density', as
   assert.ok(homeLogo);
   assert.equal(homeLogo, preload);
   assert.deepEqual(homeLogo.split(', ').map(candidate => candidate.split(' ')[1]), ['1x', '2x', '3x']);
+});
+
+
+test('mobile inspection displays cavalry parameters and describes isolated support bonuses', async () => {
+  const controller = await readFile(new URL('../mobile/mobile.js', import.meta.url), 'utf8');
+  const functionSource = controller.slice(controller.indexOf('function syncMobileBoard()'), controller.indexOf('function mobileTap('));
+  const mounted = [
+    { id: 'rider', type: 'rider', team: 0, q: 0, r: 0 },
+    { id: 'heavy', type: 'heavy', team: 0, q: 2, r: 1 },
+  ];
+  const support = { id: 'drum', type: 'attackLamp', team: 0, q: 0, r: 1 };
+  const elements = new Map(['move-actions', 'unit-caption', 'aura-caption'].map(id => ['#' + id, { textContent: '' }]));
+  let piece = mounted[0];
+  let position = { pieces: mounted };
+  const syncMobileBoard = vm.runInNewContext(functionSource + '\nsyncMobileBoard', {
+    $: selector => elements.get(selector),
+    mobileTarget: null,
+    inspectionContext: () => ({ piece, position }),
+    config: CAVALRY_CONFIG,
+    effective,
+    shieldCanRetreat,
+    LABELS,
+    auraOwners: { attackLamp: 'Барабана' },
+  });
+  syncMobileBoard();
+  assert.equal(elements.get('#unit-caption').textContent, 'Конный лучник · Шаг 3 · Урон 3 · Дальность 2 · Стойкость 3');
+  piece = mounted[1];
+  syncMobileBoard();
+  assert.equal(elements.get('#unit-caption').textContent, 'Тяжёлая конница · Шаг 3 · Урон 6 · Дальность 1 · Стойкость 4');
+  piece = mounted[0];
+  position = { pieces: [...mounted, support] };
+  syncMobileBoard();
+  assert.match(elements.get('#unit-caption').textContent, /Шаг 4/);
+  piece = support;
+  syncMobileBoard();
+  assert.equal(elements.get('#unit-caption').textContent, '');
+  assert.equal(elements.get('#aura-caption').textContent, 'Аура Барабана даёт +1 к шагу боевых фигур');
 });

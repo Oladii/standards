@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { PREVIOUS_FORMATION_CONFIG as DEFAULT_CONFIG } from '../dist/rules.js';
 import { analyze, inspectCell, resolve, isLethalDamage, move, effective, key, movementPath, cells } from '../dist/engine.js';
-import { renderTokenBody, renderTokenNumber, tokenArtwork } from '../dist/token-presentation.js';
+import { renderTokenBody, renderTokenNumber, tokenArtwork, ICON_PATHS } from '../dist/token-presentation.js';
 import { hexGridPoint, hexGridPolygon, boardMaterialPaths, boardMaterialMarkup, ATTACK_TEAM_COLORS, damageArrowMarkers, durabilityDisplay, renderUnitBadges, attackCellsFor, unitStatParts, alliedBonusDetails, unitAppearance, renderMovingToken, renderDeathEffects, attackMarkerRotation, skullShape, attackReachPresentation } from '../dist/board-presentation.js';
 import { LABELS } from '../dist/rules.js';
 const piece = (id, type, team, q, r) => ({id, type, team, q, r});
@@ -363,14 +363,28 @@ test('archer token glyphs stay upright for both teams when the board perspective
   }
 });
 
-test('all six ivory emblems keep the correct team leather when the board perspective flips', () => {
+test('cavalry glyphs use filled evenodd silhouettes with a shared horse head and distinct weapons', () => {
+  const pathData = svg => [...svg.matchAll(/\bd="([^"]+)"/g)].map(([, d]) => d);
+  for (const type of ['heavy', 'rider']) {
+    assert.match(ICON_PATHS[type], /fill-rule="evenodd"/);
+    assert.match(ICON_PATHS[type], /fill="currentColor"/);
+  }
+  const heavy = pathData(ICON_PATHS.heavy), rider = pathData(ICON_PATHS.rider);
+  assert.ok(heavy.length >= 2 && rider.length >= 2);
+  assert.equal(heavy[0], rider[0], 'both glyphs share the same horse-head contour');
+  assert.match(heavy[1], /^M19\.47/, 'the heavy cavalry weapon path is the spear');
+  assert.match(rider[1], /^M16\.55/, 'the rider weapon path is the bow');
+  assert.notEqual(heavy[1], rider[1]);
+});
+
+test('all eight ivory emblems keep the correct team leather when the board perspective flips', () => {
   const banner = (team, facingTeam) => renderTokenBody({ type: 'defenseLamp', facingTeam }, team)
     .match(/class="token-art token-ivory-emblem"[^>]*href="(data:image\/png;base64,[^"]+)"/)?.[1];
   assert.ok(banner(0, 0) && banner(1, 1));
   assert.equal(banner(0, 0), banner(1, 1));
   for (const [team, color] of [[0, 'blue'], [1, 'red']]) {
     assert.equal(banner(team, 1 - team), banner(team, team));
-    for (const type of ['shield', 'archer', 'attackLamp', 'defenseLamp', 'scoutLamp', 'horn']) {
+    for (const type of ['shield', 'archer', 'heavy', 'rider', 'attackLamp', 'defenseLamp', 'scoutLamp', 'horn']) {
       for (const facingTeam of [team, 1 - team]) {
         const token = renderTokenBody({ type, facingTeam }, team);
         assert.match(token, new RegExp(`data-artwork="body-${color}-leather"`));

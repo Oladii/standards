@@ -1,5 +1,5 @@
-export const TYPES = ['shield', 'archer', 'attackLamp', 'defenseLamp', 'scoutLamp', 'horn'];
-export const LABELS = { shield: 'Щитоносец', archer: 'Лукарь', attackLamp: 'Барабан', defenseLamp: 'Знамя', scoutLamp: 'Командир', horn: 'Горн' };
+export const TYPES = ['shield', 'archer', 'rider', 'heavy', 'attackLamp', 'defenseLamp', 'scoutLamp', 'horn'];
+export const LABELS = { shield: 'Щитоносец', archer: 'Лукарь', rider: 'Конный лучник', heavy: 'Тяжёлая конница', attackLamp: 'Барабан', defenseLamp: 'Знамя', scoutLamp: 'Командир', horn: 'Горн' };
 export const TEAM_NAMES = ['Синие', 'Красные'];
 export const DEFAULT_CONFIG = {
   "version": 1,
@@ -109,6 +109,20 @@ export const DEFAULT_CONFIG = {
   "drumShieldMoveBonus": 1,
   "centerArchers": true,
   "drumMoveAllies": true
+};
+
+export const CAVALRY_CONFIG = {
+  ...DEFAULT_CONFIG,
+  isolateSupport: true,
+  army: { ...DEFAULT_CONFIG.army, rearArchers: 1, riders: 2, heavy: 2 },
+  stats: {
+    ...DEFAULT_CONFIG.stats,
+    archer: { ...DEFAULT_CONFIG.stats.archer, range: 3 },
+    scoutLamp: { ...DEFAULT_CONFIG.stats.scoutLamp, damage: 0, range: 0 },
+    defenseLamp: { ...DEFAULT_CONFIG.stats.defenseLamp, aura: 2, defenseBonus: 1 },
+    rider: { ...DEFAULT_CONFIG.stats.archer, move: 3, damage: 3, range: 2, fortitude: 3 },
+    heavy: { ...DEFAULT_CONFIG.stats.shield, move: 3, damage: 6, fortitude: 4, aura: 0, defenseBonus: 0 }
+  }
 };
 
 export const PREVIOUS_SINGLE_RANK_WIDE_CONFIG = {

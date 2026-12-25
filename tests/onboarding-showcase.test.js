@@ -1,9 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_CONFIG } from '../dist/rules.js';
+import { readFile } from 'node:fs/promises';
+import { CAVALRY_CONFIG } from '../dist/rules.js';
 import { analyze, cells, validateState, move, inspectCell } from '../dist/engine.js';
 import { renderUnitBadges } from '../dist/board-presentation.js';
-import { ShowcaseBattle, createShowcaseBattle, renderShowcaseBattle, showcasePoint, TRAINING_ACTIONS } from '../dist/onboarding-showcase.js';
+import { ShowcaseBattle, createShowcaseBattle, renderShowcaseBattle, showcasePoint, TRAINING_ACTIONS, TRAINING_COPY } from '../dist/onboarding-showcase.js';
+
+test('published training battle follows the guide and the current combat rules', async () => {
+  const record = JSON.parse(await readFile(new URL('../docs/training/battle-draft.json', import.meta.url), 'utf8'));
+  const { config, position } = createShowcaseBattle();
+  assert.deepEqual(record.initial, { config, position });
+  assert.deepEqual(record.steps.map(step => step.action), TRAINING_ACTIONS);
+  assert.deepEqual([...record.steps.map(step => step.advice), record.victory], TRAINING_COPY);
+  let state = position;
+  for (const step of record.steps) {
+    assert.equal(step.team, state.turn);
+    const result = move(state, config, step.action.id, step.action.to);
+    assert.deepEqual(step.deaths, result.deaths.map(({ id, incoming, fortitude }) => ({ id, incoming, fortitude })));
+    assert.deepEqual(step.after, result.state);
+    state = result.state;
+  }
+  assert.equal(state.winner, record.playerTeam);
+});
 
 function lesson() {
   let id = 0; const pending = new Map();
@@ -28,7 +46,7 @@ const combinedEdges = (report, target, selectedId) => [...new Set([...(target ? 
 test('the lesson retains the 37-cell board with two shields, two archers and a central flag per side', () => {
   const { position, config } = createShowcaseBattle();
   assert.equal(config.size,3); assert.equal(cells(config).length,37);
-  assert.deepEqual(config.stats,DEFAULT_CONFIG.stats); assert.deepEqual(validateState(position,config),position);
+  assert.deepEqual(config.stats,CAVALRY_CONFIG.stats); assert.deepEqual(validateState(position,config),position);
   for (const team of [0,1]) {
     const pieces = position.pieces.filter(piece=>piece.team===team);
     assert.equal(pieces.length,5);
@@ -53,7 +71,7 @@ test('the approved three plies match every explained damage total and win by cap
   const expected = [
     [['n-shield-right',7,7]],
     [['n-shield-left',14,6],['s-shield-right',7,6],['s-shield-left',5,6]],
-    [['n-flag',5,3],['s-shield-left',2,6]]
+    [['n-flag',5,3],['s-shield-left',2,5]]
   ];
   for (const [i,action] of TRAINING_ACTIONS.entries()) {
     const forecast = inspectCell(position,config,action.to,action.id);

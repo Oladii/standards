@@ -78,8 +78,14 @@ export class BoardDrag {
     point.x = gesture.x; point.y = gesture.y;
     const origin = point.matrixTransform(matrix.inverse());
     gesture.token.setAttribute('transform', `translate(${current.x - origin.x},${current.y - origin.y}) ${gesture.transform}`);
-    gesture.target?.classList.remove('drag-target');
     const cell = this.cellAt(event);
+    // Pointer capture keeps the cursor on the board, even over a non-droppable piece.
+    if (gesture.over !== cell) {
+      gesture.over?.classList.remove('drag-over');
+      gesture.over = cell;
+      cell?.classList.add('drag-over');
+    }
+    gesture.target?.classList.remove('drag-target');
     gesture.target = cell && this.canDrop(gesture.piece, cell.dataset.cell) ? cell : null;
     gesture.target?.classList.add('drag-target');
     const cellKey = gesture.target?.dataset.cell || null;
@@ -105,6 +111,7 @@ export class BoardDrag {
       this.suppressClick = true;
       gesture.token.remove();
       gesture.source.classList.remove('drag-origin');
+      gesture.over?.classList.remove('drag-over');
       gesture.target?.classList.remove('drag-target');
       this.board.classList.remove('is-dragging');
       if (this.board.hasPointerCapture?.(gesture.pointerId)) this.board.releasePointerCapture(gesture.pointerId);

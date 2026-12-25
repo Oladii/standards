@@ -34,7 +34,7 @@ function setup() {
   const down = values => doc.emit('pointerdown', { target: origin, ...values });
   const move = values => win.emit('pointermove', { clientX: 20, ...values });
   const up = values => win.emit('pointerup', { clientX: 20, ...values });
-  return { drag, board, win, doc, source, origin, valid, drops, previews, returns, down, move, up,
+  return { drag, board, win, doc, source, origin, valid, invalid, drops, previews, returns, down, move, up,
     disable: () => { enabled = false; }, counts: () => ({ starts, finishes, captures }) };
 }
 
@@ -42,6 +42,20 @@ test('click and small pointer jitter preserve the ordinary click path', () => {
   const ui = setup(); ui.down(); ui.move({ clientX: 3 }); ui.up();
   assert.equal(ui.counts().starts, 0); assert.equal(ui.drag.active, false);
   assert.equal(ui.doc.emit('click').prevented, undefined); assert.deepEqual(ui.drops, []);
+});
+test('captured pointer distinguishes a legal target, an occupied cell and the table', () => {
+  const ui = setup();
+  ui.invalid.classList.add('enemy');
+  ui.down(); ui.move();
+  assert.ok(ui.valid.classes.has('drag-over') && ui.valid.classes.has('drag-target'));
+  ui.move({ clientX: 40 });
+  assert.ok(!ui.valid.classes.has('drag-over') && !ui.valid.classes.has('drag-target'));
+  assert.ok(ui.invalid.classes.has('drag-over') && !ui.invalid.classes.has('drag-target'));
+  ui.move({ clientX: 60 });
+  assert.ok(!ui.invalid.classes.has('drag-over'));
+  ui.move({ clientX: 40 }); ui.drag.cancel();
+  assert.ok(!ui.invalid.classes.has('drag-over'));
+  assert.deepEqual(ui.drops, []);
 });
 for (const pointerType of ['mouse', 'touch']) test(`${pointerType}: forecast follows legal cells and clears outside without recalculating every pixel`, () => {
   const ui = setup(); ui.down({ pointerType }); ui.move({ pointerType, clientX: 3 });

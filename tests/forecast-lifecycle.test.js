@@ -34,6 +34,23 @@ function setup() {
   return { context, layer: node('#attack-lines'), cell, node };
 }
 
+test('cursor teams follow the player in bot and online games and the turn in local games', () => {
+  const { context, node } = setup();
+  for (const [mode, team, turn, own] of [
+    ['bot', 0, 1, 0], ['bot', 1, 0, 1], ['online', 0, 1, 0], ['online', 1, 0, 1],
+    ['local', 0, 1, 1], ['local', 1, 0, 0], ['online', null, 0, null], ['editor', 0, 0, null]
+  ]) {
+    context.playMode = mode === 'editor' ? 'local' : mode;
+    context.editor = mode === 'editor';
+    context.humanTeam = team; context.roomView = { selfSeat: team }; context.state.turn = turn;
+    context.boardMarkup();
+    const marked = [...node('#board').innerHTML.matchAll(/class="cell (ally|enemy)\b[^"]*" data-cell="([^"]+)"/g)];
+    const roles = Object.fromEntries(marked.map(([, role, cell]) => [cell, role]));
+    assert.deepEqual(roles, own == null ? {} : own === 0
+      ? { '0,1': 'ally', '2,1': 'enemy' } : { '0,1': 'enemy', '2,1': 'ally' });
+  }
+});
+
 test('restoring board focus after a turn clears forecast arrows without reopening inspection', () => {
   const { context, layer } = setup();
   context.hoverCell({ target: context.document.activeElement });

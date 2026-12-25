@@ -1,4 +1,4 @@
-import { TYPES, DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, PREVIOUS_WIDE_SUPPORT_CONFIG, PREVIOUS_CENTER_GAP_WIDE_CONFIG, PREVIOUS_TRIMMED_WIDE_CONFIG, PREVIOUS_FILLED_WIDE_CONFIG, PREVIOUS_TWO_RANK_WIDE_CONFIG, PREVIOUS_SINGLE_RANK_WIDE_CONFIG, PREVIOUS_WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_SMALL_PLAYTEST_CONFIG, PREVIOUS_SCOUT_CONFIG } from './rules.js';
+import { TYPES, CAVALRY_CONFIG, DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, PREVIOUS_WIDE_SUPPORT_CONFIG, PREVIOUS_CENTER_GAP_WIDE_CONFIG, PREVIOUS_TRIMMED_WIDE_CONFIG, PREVIOUS_FILLED_WIDE_CONFIG, PREVIOUS_TWO_RANK_WIDE_CONFIG, PREVIOUS_SINGLE_RANK_WIDE_CONFIG, PREVIOUS_WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_SMALL_PLAYTEST_CONFIG, PREVIOUS_SCOUT_CONFIG } from './rules.js';
 export const clone = value => JSON.parse(JSON.stringify(value));
 export const key = (q, r) => `${q},${r}`;
 const HEX_DIRS = [[1, 0], [1, -1], [0, -1], [-1, 0], [-1, 1], [0, 1]];
@@ -12,7 +12,8 @@ export const shieldCanRetreat = (piece, config) => piece.type === 'shield' && (p
 export const archerHasEdgeBonus = (piece, config) => piece.type === 'archer' && config.archerEdgeDamageBonus > 0 && (piece.archerReachedFarEdge === true || piece.r === farRow(piece.team, config));
 const promotionStats = config => config.shieldPromotion ?? PREVIOUS_SCOUT_CONFIG.shieldPromotion;
 const alliedPromotionStats = config => promotionStats(config).allies ?? promotionStats(config);
-export const isCombatUnit = piece => piece.type === 'shield' || piece.type === 'archer';
+export const isCavalry = piece => piece.type === 'rider' || piece.type === 'heavy';
+export const isCombatUnit = piece => piece.type === 'shield' || piece.type === 'archer' || isCavalry(piece);
 export function winnerForPieces(pieces, config) {
   const alive = [0, 1].map(team => config.victoryCondition === 'flag-or-combat'
     ? pieces.some(p => p.team === team && isCombatUnit(p)) && pieces.some(p => p.team === team && p.type === 'defenseLamp')
@@ -24,8 +25,8 @@ export function winnerForPieces(pieces, config) {
 export function drawPositionKey(state, config) {
   // Validated boards fit coordinates -12..12: fixed-width base36 encodes the
   // exact state without a hash collision or large repeated save-game strings.
-  return `${state.turn}${state.pieces.map(p => (TYPES.indexOf(p.type) + 6 * p.team
-    + (shieldCanRetreat(p, config) ? 12 : 0) + (archerHasEdgeBonus(p, config) ? 24 : 0)).toString(36)
+  return `${state.turn}${state.pieces.map(p => (TYPES.indexOf(p.type) + TYPES.length * p.team
+    + (shieldCanRetreat(p, config) || archerHasEdgeBonus(p, config) ? 2 * TYPES.length : 0)).toString(36)
     + (p.q + 12).toString(36) + (p.r + 12).toString(36)).sort().join('')}`;
 }
 function drawResult(state, config) {
@@ -82,6 +83,7 @@ export function validateConfig(input) {
   number(config.size, config.geometry === 'hex' ? 3 : 6, config.geometry === 'hex' ? 7 : 12, 'Размер поля');
   if (config.hexSideExtension !== undefined) number(config.hexSideExtension, config.geometry === 'hex' ? -1 : 0, config.geometry === 'hex' ? 5 : 0, 'Размер поля');
   if (config.nonStackingSupportAuras !== undefined && typeof config.nonStackingSupportAuras !== 'boolean') throw new Error('Неполные настройки');
+  if (config.isolateSupport !== undefined && typeof config.isolateSupport !== 'boolean') throw new Error('Неверное правило аур поддержки');
   if (config.archerEdgeDamageBonus !== undefined) number(config.archerEdgeDamageBonus, 0, 20, 'Усиление лукаря за край');
   config.auraDefenseCap ??= -1;
   number(config.auraDefenseCap, -1, 20, 'Предел бонуса стойкости от аур');
@@ -109,6 +111,7 @@ export function validateConfig(input) {
   if (config.army.rearSupportOffset !== undefined) number(config.army.rearSupportOffset, 0, 1, 'Отступ поддержки');
   if (config.army.horns !== undefined) number(config.army.horns, 0, 12, 'Горны');
   for (const type of TYPES) {
+    if (type === 'rider' && !config.army.riders || type === 'heavy' && !config.army.heavy) continue;
     // Old imported configurations may omit the horn schema when no horns are present.
     if (type === 'horn' && !config.stats.horn && !(config.army.horns > 0)) continue;
     const stats = config.stats[type];
@@ -121,7 +124,7 @@ export function validateConfig(input) {
     shield: ['damageBonus', 'rangeBonus'],
     archer: ['rangeBonus', 'defenseBonus'],
     attackLamp: ['defenseBonus'],
-    ...(config.stats.horn ? { horn: ['damage', 'range', 'rangeBonus', 'defenseBonus'] } : {}),
+    ...(config.stats.horn ? { horn: ['damage', 'range', 'defenseBonus'] } : {}),
     scoutLamp: ['damageBonus', 'defenseBonus'],
     defenseLamp: ['damage', 'range', 'damageBonus', 'rangeBonus']
   };
@@ -145,7 +148,7 @@ export function validateState(input, config) {
   if (!Number.isInteger(state.ply) || state.ply < 0) throw new Error('Неверный номер хода');
   const board = new Set(cells(config).map(c => key(c.q, c.r))), positions = new Set(), ids = new Set();
   for (const p of state.pieces) {
-    if (!p || !TYPES.includes(p.type) || ![0, 1].includes(p.team) || typeof p.id !== 'string' || !/^[\w-]{1,60}$/.test(p.id)) throw new Error('Неверная фигура');
+    if (!p || !TYPES.includes(p.type) || !config.stats[p.type] || ![0, 1].includes(p.team) || typeof p.id !== 'string' || !/^[\w-]{1,60}$/.test(p.id)) throw new Error('Неверная фигура');
     const pos = key(p.q, p.r);
     if (!Number.isInteger(p.q) || !Number.isInteger(p.r) || !board.has(pos) || positions.has(pos) || ids.has(p.id)) throw new Error('Позиция содержит пересечение фигур или клетку вне поля');
     positions.add(pos); ids.add(p.id);
@@ -211,6 +214,7 @@ function auraBlocked(a, b, state, config, occupied) {
   return false;
 }
 export function auraReaches(source, target, state, config, occupied) {
+  if (config.isolateSupport && SUPPORT_TYPES.includes(source.type) && SUPPORT_TYPES.includes(target.type)) return false;
   // Empty cells still describe coverage; actual non-shield recipients get no ordinary shield aura.
   if (config.shieldDefenseOnly && source.type === 'shield' && target.type && target.type !== 'shield' && !shieldCanRetreat(source, config)) return false;
   const radius = shieldCanRetreat(source, config) ? alliedPromotionStats(config).aura : config.stats[source.type].aura;
@@ -224,7 +228,7 @@ export function effective(piece, state, config, occupied, auraSources = state.pi
   let appliedSupport = 0;
   const veteran = shieldCanRetreat(piece, config), promotion = promotionStats(config);
   let damageBonus = veteran ? promotion.damageBonus : archerHasEdgeBonus(piece, config) ? config.archerEdgeDamageBonus : 0, rangeBonus = veteran ? promotion.rangeBonus : 0, defenseBonus = veteran ? promotion.defenseBonus : 0;
-  let veteranSupport = false, moveBonus = 0;
+  let veteranSupport = false, moveBonus = 0, drumHornRange = 0;
   for (const source of auraSources) {
     if (source.id === piece.id || source.team !== piece.team || !TYPES.includes(source.type)) continue;
     const veteranSource = shieldCanRetreat(source, config);
@@ -240,10 +244,13 @@ export function effective(piece, state, config, occupied, auraSources = state.pi
     if (source.type === 'attackLamp' && (config.drumMoveAllies === true || piece.type === 'shield')) moveBonus += config.drumShieldMoveBonus ?? 0;
     if (['attackLamp', 'archer', 'scoutLamp', 'horn'].includes(source.type) || veteranSource) {
       damageBonus += aura.damageBonus;
-      if (piece.type !== 'shield') rangeBonus += aura.rangeBonus;
+      if (config.stats.horn?.rangeBonus && (source.type === 'attackLamp' || source.type === 'horn')) {
+        if (piece.type === 'archer' || piece.type === 'rider') drumHornRange = Math.max(drumHornRange, aura.rangeBonus);
+      } else if (piece.type !== 'shield' && piece.type !== 'heavy') rangeBonus += aura.rangeBonus;
     }
     if ((['shield', 'defenseLamp'].includes(source.type) || veteranSource) && (!config.shieldDefenseOnly || source.type !== 'shield' || piece.type === 'shield')) defenseBonus += aura.defenseBonus;
   }
+  rangeBonus += drumHornRange;
   if ((config.auraDefenseCap ?? -1) >= 0) {
     const personal = veteran ? promotion.defenseBonus : 0;
     defenseBonus = personal + Math.min(config.auraDefenseCap, defenseBonus - personal);
@@ -353,6 +360,7 @@ function resolveOwnedState(next, config, state = next, reusePower, reuseAttacks)
   return { state: next, deaths, report };
 }
 function movementSearch(piece, state, config, includePath = false, includeArea = false, stopAtFirst = false, power) {
+  const mounted = isCavalry(piece);
   const occupied = new Map();
   for (const unit of state.pieces) occupied.set(key(unit.q, unit.r), unit);
   const unlocked = shieldCanRetreat(piece, config) || archerHasEdgeBonus(piece, config);
@@ -364,21 +372,30 @@ function movementSearch(piece, state, config, includePath = false, includeArea =
   for (let i = 0; i < queue.length; i++) {
     const current = queue[i];
     if (current.steps >= movementAllowance) continue;
-    for (const [dq, dr] of directions(config)) {
+    // Crossing uses two ordinary steps. While over the enemy, the only
+    // permitted next step continues straight onto an unoccupied cell.
+    for (const [dq, dr] of current.crossing ? [current.crossing] : directions(config)) {
       if (piece.type === 'shield' && !unlocked && dr * (piece.team === 0 ? 1 : -1) < 0) continue;
       const q = current.q + dq, r = current.r + dr, pos = key(q, r);
       const reached = (piece.type === 'shield' ? unlocked : current.unlocked) || ((piece.type === 'shield' || piece.type === 'archer' && config.archerEdgeDamageBonus > 0) && r === farRow(piece.team, config));
       // Shield promotion depends on the endpoint; it cannot unlock retreat mid-action.
       const routeUnlocked = piece.type === 'shield' ? unlocked : reached;
-      const visit = `${pos}:${routeUnlocked}`;
+      const visit = `${pos}:${routeUnlocked}${current.crossed ? ':crossed' : ''}`;
       const onBoard = Number.isInteger(q) && Number.isInteger(r) && (config.geometry === 'hex'
         ? hexContains(q, r, config.size, config.hexSideExtension)
         : q >= 0 && r >= 0 && q < config.size && r < config.size);
       if (!onBoard || seen.has(visit)) continue;
       area?.set(pos, { q, r });
       const blocking = occupied.get(pos);
-      if (blocking && blocking.team !== piece.team) continue;
-      seen.add(visit); queue.push({ q, r, steps: current.steps + 1, unlocked: routeUnlocked });
+      if (current.crossing && blocking) continue;
+      if (blocking && blocking.team !== piece.team) {
+        if (!mounted || current.crossed || current.steps + 2 > movementAllowance) continue;
+        // Different directions through one enemy have different landing cells.
+        queue.push({ q, r, steps: current.steps + 1, unlocked: false, crossed: true, crossing: [dq, dr] });
+        if (parents) parents.push(i);
+        continue;
+      }
+      seen.add(visit); queue.push({ q, r, steps: current.steps + 1, unlocked: routeUnlocked, crossed: current.crossed });
       if (parents) parents.push(i);
       // Archers retain an edge-touch bonus; shield promotion is endpoint-only.
       if (!blocking && (!out.has(pos) || reached && !out.get(pos).reachedFarEdge && !out.get(pos).archerReachedFarEdge)) {
@@ -515,6 +532,24 @@ function createDeployment(config, board) {
   const matchesFormation = (preset, rearRow = 4) => config.geometry === 'hex' && config.hexSideExtension === preset.hexSideExtension
     && config.size >= rearRow + (config.deploymentOffset ?? 0) && config.centerArchers
     && Object.entries(preset.army).every(([field, value]) => army[field] === value);
+  if (matchesFormation(CAVALRY_CONFIG, 5)) {
+    // North, left to right. addPair rotates every cell 180° for South.
+    for (let q = -1; q <= 3; q++) addPair('shield', q === 1 ? null : q < 1 ? 1 : 2, { q, r: -2 });
+    addPair('archer', 1, { q: 0, r: -3 });
+    addPair('archer', 1, { q: 1, r: -4 });
+    addPair('archer', 2, { q: 3, r: -4 });
+    addPair('archer', 2, { q: 3, r: -3 });
+    addPair('horn', null, { q: 1, r: -3 });
+    addPair('defenseLamp', null, { q: 2, r: -5 });
+    addPair('attackLamp', null, { q: 2, r: -3 });
+    addPair('rider', 1, { q: 0, r: -4 });
+    addPair('rider', 2, { q: 4, r: -4 });
+    addPair('heavy', 1, { q: -1, r: -3 });
+    addPair('heavy', 2, { q: 4, r: -3 });
+    addPair('archer', null, { q: 2, r: -4 });
+    addPair('scoutLamp', null, { q: 3, r: -5 });
+    return pieces;
+  }
   const extendedWideSupport = config.size === WIDE_PLAYTEST_CONFIG.size && matchesFormation(WIDE_PLAYTEST_CONFIG, 5);
   const wideSupport = extendedWideSupport || matchesFormation(PREVIOUS_WIDE_SUPPORT_CONFIG, 5);
   const centerGap = wideSupport || matchesFormation(PREVIOUS_CENTER_GAP_WIDE_CONFIG);
@@ -655,7 +690,7 @@ export function createGame(input) {
   const config = validateConfig(input), board = cells(config), pieces = createDeployment(config, board);
   const offset = config.deploymentOffset ?? 0, boardKeys = new Set(board.map(c => key(c.q, c.r))), deployed = new Set();
   for (const piece of pieces) {
-    if ((config.army.horns ?? 0) > 0 && Object.is(piece.q, -0)) piece.q = 0;
+    if ((config.army.horns || config.army.riders) && Object.is(piece.q, -0)) piece.q = 0;
     piece.r += piece.team === 0 ? -offset : offset;
     const pos = key(piece.q, piece.r);
     if (!boardKeys.has(pos) || deployed.has(pos)) throw new Error('Начальная расстановка с выбранным отступом не помещается на поле. Увеличь поле, уменьши армию или измени отступ');

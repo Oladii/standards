@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { winnerForPieces } from '../dist/engine.js';
+import { winnerForPieces, isCombatUnit } from '../dist/engine.js';
 const app = fs.readFileSync(new URL('../dist/app.js', import.meta.url), 'utf8');
 function setup(victoryCondition = 'flag-or-combat') {
   const nodes = { '#mode-caption': {}, '#move-counter': {}, '.arena-top': { dataset: {} } };
-  const context = vm.createContext({ config: { victoryCondition }, gamePhase: 'playing', editor: false, playMode: 'bot', humanTeam: 1,
+  const context = vm.createContext({ isCombatUnit, config: { victoryCondition }, gamePhase: 'playing', editor: false, playMode: 'bot', humanTeam: 1,
     movement: null, combat: null, currentDeaths: [], reviewingTurn: false, roomMovePreview: null, roomView: null,
     BOT_DIFFICULTIES: { normal: { label: 'Опытный' } }, botDifficulty: 'normal', $: s => nodes[s] });
   vm.runInContext(app.slice(app.indexOf('function matchResult('), app.indexOf('function renderUpdateNotice(')), context);
@@ -32,18 +32,20 @@ for (const [drawReason, title, reason] of [['repetition', 'Это не учен
   });
 }
 const endings = [
+  ['flag-or-combat', ['defenseLamp','heavy'], support, 0, 'Уничтожены все боевые фигуры'],
+  ['flag-or-combat', support, ['defenseLamp','rider'], 1, 'Уничтожены все боевые фигуры'],
   ['flag-or-combat', alive, ['archer'], 0, 'Уничтожено знамя противника'],
   ['flag-or-combat', ['archer'], alive, 1, 'Уничтожено знамя противника'],
-  ['flag-or-combat', alive, ['defenseLamp'], 0, 'Уничтожены все лучники и щитоносцы'],
-  ['flag-or-combat', ['defenseLamp'], alive, 1, 'Уничтожены все лучники и щитоносцы'],
-  ['flag-or-combat', alive, support, 0, 'Уничтожены все лучники и щитоносцы'],
-  ['flag-or-combat', support, alive, 1, 'Уничтожены все лучники и щитоносцы'],
+  ['flag-or-combat', alive, ['defenseLamp'], 0, 'Уничтожены все боевые фигуры'],
+  ['flag-or-combat', ['defenseLamp'], alive, 1, 'Уничтожены все боевые фигуры'],
+  ['flag-or-combat', alive, support, 0, 'Уничтожены все боевые фигуры'],
+  ['flag-or-combat', support, alive, 1, 'Уничтожены все боевые фигуры'],
   ['flag-or-combat', ['archer'], ['shield'], 'draw', 'Все войска разбиты'],
   ['flag-or-combat', support, support, 'draw', 'Все войска разбиты'],
   ['flag-or-combat', ['defenseLamp'], ['defenseLamp'], 'draw', 'Все войска разбиты'],
   ['flag-or-combat', ['archer'], ['defenseLamp'], 'draw', 'Все войска разбиты'],
-  ['combat-units', ['shield'], ['defenseLamp'], 0, 'Уничтожены все лучники и щитоносцы'],
-  ['combat-units', ['scoutLamp'], ['archer'], 1, 'Уничтожены все лучники и щитоносцы'],
+  ['combat-units', ['shield'], ['defenseLamp'], 0, 'Уничтожены все боевые фигуры'],
+  ['combat-units', ['scoutLamp'], ['archer'], 1, 'Уничтожены все боевые фигуры'],
   ['combat-units', ['horn'], ['scoutLamp'], 'draw', 'Все войска разбиты'],
   ['all-units', ['shield'], [], 0, 'Уничтожены все фигуры противника'],
   ['all-units', [], [], 'draw', 'Все войска разбиты']

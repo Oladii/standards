@@ -1,10 +1,10 @@
 import { BrowserAnalytics } from './browser-analytics.js';
 import { explainHint, createHintVoice } from './hint.js';
 import { boardNavigationTarget } from './board-navigation.js';
-import { renderTokenBody, HORN_ICON_PATH, COMMANDER_ICON_PATH, TOKEN_BODY_SIZE } from './token-presentation.js';
-import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, PREVIOUS_WIDE_SUPPORT_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_SMALL_PLAYTEST_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance, upgradeSelectedBalancePreset } from './rules.js';
+import { renderTokenBody, ICON_PATHS, TOKEN_BODY_SIZE } from './token-presentation.js';
+import { CAVALRY_CONFIG, DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, PREVIOUS_WIDE_SUPPORT_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_SMALL_PLAYTEST_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance, upgradeSelectedBalancePreset } from './rules.js';
 import { consumeNewGameRefresh, refreshNewGamePage, hasNewerGameVersion, needsNewGame, latestGameVersion } from './new-game-refresh.js';
-import { clone, key, cells, validateConfig, validateState, createGame, analyze, inspectCell, effective, reachable, movementArea, movementPath, shieldCanRetreat, archerHasEdgeBonus, move, pass, resolve } from './engine.js';
+import { isCombatUnit, clone, key, cells, validateConfig, validateState, createGame, analyze, inspectCell, effective, reachable, movementArea, movementPath, shieldCanRetreat, archerHasEdgeBonus, move, pass, resolve } from './engine.js';
 import { BotRunner, DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, readBotDifficulty } from './bot-client.js';
 import { classifyPosition, prepareStartPosition } from './start-position.js';
 import { DEFAULT_START_CHOICES, resolveStartChoices } from './start-preferences.js';
@@ -63,10 +63,10 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) gameA
 addEventListener('pagehide', () => gameAudio.stopAll());
 const CURRENT_GAME_VERSION = $('#version-number').textContent;
 const CURRENT_RULES_VERSION = $('#version-number').dataset.rulesVersion;
-$('#version-channel').textContent = location.protocol === 'file:' || ['localhost', '127.0.0.1', '[::1]', '::1'].includes(location.hostname) ? ' · Локально' : '';
+$('#version-channel').textContent = location.protocol === 'file:' || ['localhost', '127.0.0.1', '[::1]', '::1'].includes(location.hostname) ? ' · Тест' : '';
 const archiveEndpoint = $('meta[name="game-archive-endpoint"]')?.content || '';
 const archiveIsSite = location.origin === 'https://oladii.github.io' && (location.pathname.startsWith('/standards/') || location.pathname.startsWith('/GameOfThrows/'));
-const START_GAME_CONFIG = DEFAULT_CONFIG;
+const START_GAME_CONFIG = CAVALRY_CONFIG;
 const archiveRecorder = new GameRecorder({
   endpoint: archiveEndpoint, enabled: archiveIsSite && Boolean(archiveEndpoint),
   app: { version: CURRENT_GAME_VERSION, build: $('#version-build').dataset.builtAt, channel: archiveIsSite ? 'site' : 'local' }
@@ -97,15 +97,11 @@ addEventListener('online', () => { void archiveRecorder.flush(); });
 addEventListener('pagehide', () => { void archiveRecorder.flush(); });
 const escape = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const plural = (n, forms) => n % 100 >= 11 && n % 100 <= 14 ? forms[2] : n % 10 === 1 ? forms[0] : n % 10 >= 2 && n % 10 <= 4 ? forms[1] : forms[2];
-const ICON_PATHS = {
-  horn: HORN_ICON_PATH,
-  scoutLamp: COMMANDER_ICON_PATH,
-  shield: '<path d="M12 2 20 5v6c0 5-4 8-8 11-4-3-8-6-8-11V5Z"/><path d="M12 6v11M8 10h8"/>',
-  archer: '<path d="M8 3c10 4 10 14 0 18L12 12Z"/><path d="M3 12h18m-4-3 4 3-4 3"/>',
-  attackLamp: '<ellipse cx="12" cy="10" rx="8" ry="3"/><path d="M4 10v8c0 1.7 3.6 3 8 3s8-1.3 8-3v-8M4 11l4 8 4-6 4 6 4-8M7 2l8 5M17 2l-3 3"/>',
-  defenseLamp: '<path d="M4 22V3m0 2c5-4 10 4 16 0v11c-6 4-11-4-16 0"/><path d="m9 8 3-1 3 1v3c0 2-1.5 3-3 4-1.5-1-3-2-3-4Z"/>'
-};
 const icon = (type, piece = null) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${piece ? unitAppearance(piece, config, ICON_PATHS, piece.team, playMode === 'online' && roomView?.selfSeat === 0).icon : ICON_PATHS[type]}</svg>`;
+for (const type of ['rider', 'heavy']) {
+  const svg = icon(type).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" color="#756B5B" ');
+  document.documentElement.style.setProperty(`--${type}-icon`, `url("data:image/svg+xml;base64,${btoa(svg)}")`);
+}
 const unitBadges = renderUnitBadges;
 let config = clone(START_GAME_CONFIG), state = createGame(config), history = [], log = [];
 let gameVersion = CURRENT_GAME_VERSION, latestVersion = null, latestRulesVersion = null, versionCheckPending = false;
@@ -200,7 +196,7 @@ function hintTrace() {
 let boardFocus = null, restoringBoardFocus = false;
 let selected = null, editor = false, tool = 'shield', editorTeam = 0, hover = null, inspection = null, toastTimer;
 let report = analyze(state, config), available = [], ready = false;
-const STORAGE = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-wide-board-v4';
+const STORAGE = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-r5-5-4-mixed';
 const PRESET_REVISION = 1;
 const START_PREFS_REVISION = 2;
 let presetUpdated = false, balanceUpdated = false, commanderUpdated = false;
@@ -615,7 +611,8 @@ function boardMarkup(restoredIds) {
   const occupied = new Map(state.pieces.map(p => [key(p.q, p.r), p])), destinations = new Set(available.map(c => key(c.q, c.r)));
   const selectedPiece = state.pieces.find(p => p.id === selected);
   const turn = movement?.piece.team ?? state.turn;
-  const showMoveHighlights = !movement?.undoSteps && !movement?.finishReview && (playMode === 'bot' ? turn === humanTeam : playMode !== 'online' || roomView?.selfSeat != null && turn === roomView.selfSeat);
+  const playerTeam = playMode === 'bot' ? humanTeam : playMode === 'online' ? roomView?.selfSeat : turn;
+  const showMoveHighlights = !movement?.undoSteps && !movement?.finishReview && turn === playerTeam;
   const movementCells = new Set(selectedPiece && !editor && available.length ? movementArea(selectedPiece, state, config).map(c => key(c.q, c.r)) : []);
   if (!board.some(cell => key(cell.q, cell.r) === boardFocus)) {
     const first = selectedPiece || state.pieces.find(piece => piece.team === state.turn) || board[0];
@@ -626,6 +623,7 @@ function boardMarkup(restoredIds) {
   $('#board').innerHTML = `<defs><clipPath id="aura-field-clip">${board.map(cell => `<polygon points="${polygon(cell)}"/>`).join('')}</clipPath><filter id="damage-arrow-outline" filterUnits="userSpaceOnUse" x="${minX}" y="${minY}" width="${maxX - minX}" height="${maxY - minY}" color-interpolation-filters="sRGB"><feMorphology in="SourceAlpha" operator="dilate" radius="1" result="edge"/><feFlood flood-color="#fffefb" result="outline-color"/><feComposite in="outline-color" in2="edge" operator="in" result="outline"/><feGaussianBlur in="SourceAlpha" stdDeviation="1.5" result="shadow-blur"/><feOffset in="shadow-blur" dx="0" dy="2" result="shadow-offset"/><feFlood flood-color="#29251c" flood-opacity="0.38" result="shadow-color"/><feComposite in="shadow-color" in2="shadow-offset" operator="in" result="arrow-shadow"/><feMerge><feMergeNode in="arrow-shadow"/><feMergeNode in="outline"/><feMergeNode in="SourceGraphic"/></feMerge></filter>${damageArrowMarkers('damage-arrow')}</defs>` + boardMaterialMarkup(material) + board.map((c, index) => {
     const k = key(c.q, c.r), p = occupied.get(k), { x, y } = points[index];
     const classes = ['cell'];
+    if (p && !editor && playerTeam != null) classes.push(p.team === playerTeam ? 'ally' : 'enemy');
     if (destinations.has(k) && !editor && selectedPiece?.team === state.turn) classes.push('reachable');
     if (showMoveHighlights && p && (movementCells.has(k) || movement?.piece.id === p.id)) classes.push('movement-range');
     if (showMoveHighlights && (movement ? c.q === movement.action.to.q && c.r === movement.action.to.r : p?.id === selected)) classes.push('selected');
@@ -751,13 +749,16 @@ function renderInspector(context) {
   const info = effective(piece, position, config), base = config.stats[piece.type];
   const desktop = !document.body.classList.contains('mobile-game');
   const names = { move: 'Шаг', damage: 'Урон', range: 'Дальность атаки', fortitude: 'Стойкость' };
+  const recipients = config.isolateSupport ? 'боевых фигур' : 'всех союзников';
   const descriptions = {
-    scoutLamp: `Увеличивает дальность союзных лукарей на ${base.rangeBonus}. Не увеличивает дальность щитоносцев. ${base.damage > 0 && base.range > 0 ? `Атакует самостоятельно: урон ${base.damage}, дальность ${base.range}. Дальность не увеличивается от аур.` : 'Может атаковать только рядом с союзным ветераном'}`,
+    rider: 'Стреляет после перемещения. За два шага может пройти через одного врага на свободную клетку сразу за ним по прямой.',
+    heavy: 'Атакует соседние клетки. За два шага может пройти через одного врага на свободную клетку сразу за ним по прямой.',
+    scoutLamp: `Увеличивает дальность ${config.army?.riders ? 'пеших и конных' : 'союзных'} лучников на ${base.rangeBonus}. Не увеличивает дальность щитоносцев. ${base.damage > 0 && base.range > 0 ? `Атакует самостоятельно: урон ${base.damage}, дальность ${base.range}. Дальность не увеличивается от аур.` : 'Может атаковать только рядом с союзным ветераном'}`,
     shield: `Ходит вперёд и вбок, сражается вблизи и прикрывает соседних ${config.shieldDefenseOnly ? 'союзных щитоносцев' : 'союзников'}. Завершив ход на чужом краю, получает постоянное усиление`,
     archer: `Стреляет издалека, прячется за щитоносцами. Союзные ауры усиливают урон, дальность и стойкость. ${config.archerEdgeDamageBonus > 0 ? `Достигнув чужого края, навсегда получает +${config.archerEdgeDamageBonus} к урону и венок, даже после отхода. Ауру ветерана не получает.` : 'В правилах этой партии усиление лукаря за край не включено.'}${base.aura > 0 && base.damageBonus > 0 ? ' Его аура усиливает атаку союзников, кроме него самого.' : ''}`,
-    attackLamp: `${config.drumMoveAllies ? 'Ускоряет всех союзников' : 'Ускоряет союзных щитоносцев'}: +${config.drumShieldMoveBonus ?? 0} к шагу при начале действия в ауре.${base.damageBonus > 0 ? ` Также даёт +${base.damageBonus} к урону.` : ''} Сам себя не усиливает. Может атаковать только под поддержкой союзного ветерана.`,
-    horn: `Усиливает урон всех союзников на ${base.damageBonus}. Сам себя не усиливает. Может атаковать только под поддержкой союзного ветерана.`,
-    defenseLamp: 'Повышает стойкость союзников. Может атаковать только под поддержкой союзного ветерана'
+    attackLamp: `${config.drumMoveAllies ? (config.isolateSupport ? 'Ускоряет боевые фигуры' : 'Ускоряет всех союзников') : 'Ускоряет союзных щитоносцев'}: +${config.drumShieldMoveBonus ?? 0} к шагу при начале действия в ауре.${base.damageBonus > 0 ? ` Также даёт +${base.damageBonus} к урону.` : ''} Сам себя не усиливает. Может атаковать только под поддержкой союзного ветерана.`,
+    horn: `Усиливает урон ${recipients} на ${base.damageBonus}. Сам себя не усиливает. Может атаковать только под поддержкой союзного ветерана.`,
+    defenseLamp: `Повышает стойкость ${recipients}. Может атаковать только под поддержкой союзного ветерана.`
   };
   const stats = unitStatParts(piece, position, config).map(stat => {
     const total = `<strong title="Итого: ${stat.total}">${stat.total}</strong>`;
@@ -777,11 +778,12 @@ function renderInspector(context) {
   const sourceDetails = sources.map(({source, bonuses}) => `<li><strong data-unit-type="${source.type}">${LABELS[source.type]}</strong><span>${Object.entries(bonuses).filter(([,value]) => value > 0).map(([field,value]) => `+${value} ${bonusLabels[field]}`).join(', ')}</span></li>`).join('');
   const alliedBonuses = sourceDetails ? `<section class="sources"><strong>Усиления от союзников</strong><ul class="allied-bonus-list">${sourceDetails}</ul></section>` : '';
   const aura = shieldCanRetreat(piece, config) ? config.shieldPromotion.allies ?? config.shieldPromotion : base;
-  const bonuses = [[piece.type === 'attackLamp' ? config.drumShieldMoveBonus ?? 0 : 0, config.drumMoveAllies ? 'шаг союзников' : 'шаг щитоносцев'], [aura.damageBonus, 'урон'], [aura.rangeBonus, 'дальность'], [aura.defenseBonus, config.shieldDefenseOnly && piece.type === 'shield' ? 'стойкость щитоносцев' : 'стойкость']].filter(([value]) => value > 0).map(([value, name]) => `${name} +${value}`).join(', ');
+  const bonuses = [[piece.type === 'attackLamp' ? config.drumShieldMoveBonus ?? 0 : 0, config.drumMoveAllies ? (config.isolateSupport ? 'шаг боевых фигур' : 'шаг союзников') : 'шаг щитоносцев'], [aura.damageBonus, 'урон'], [aura.rangeBonus, 'дальность'], [aura.defenseBonus, config.shieldDefenseOnly && piece.type === 'shield' ? 'стойкость щитоносцев' : 'стойкость']].filter(([value]) => value > 0).map(([value, name]) => `${name} +${value}`).join(', ');
   const radius = `${info.aura} ${plural(info.aura, ['клетка', 'клетки', 'клеток'])}`;
+  const extendsRange = (piece.type === 'attackLamp' || piece.type === 'horn') && base.rangeBonus > 0;
   const auraTitle = desktop ? 'Аура' : `Аура · ${radius}`;
   const auraDescription = desktop ? `Радиус ${radius}: ${bonuses}` : bonuses;
-  panel.innerHTML = `<section class="sidebar-card inspector-card"><p class="inspection-label desktop-only">Выбран</p><div class="piece-heading"><span class="unit-icon ${piece.team ? 'south' : 'north'}${shieldCanRetreat(piece, config) || archerHasEdgeBonus(piece, config) ? ' veteran' : ''}" data-unit-type="${piece.type}">${icon(piece.type, piece)}</span><div><h2>${LABELS[piece.type]}${shieldCanRetreat(piece, config) || archerHasEdgeBonus(piece, config) ? ' · ветеран' : ''}</h2></div></div><p class="unit-description">${descriptions[piece.type]}</p><div class="stat-grid">${stats}</div>${info.aura > 0 ? `<section class="unit-aura"><strong>${auraTitle}</strong><p>${auraDescription}</p></section>` : ''}${alliedBonuses}</section>`;
+  panel.innerHTML = `<section class="sidebar-card inspector-card"><p class="inspection-label desktop-only">Выбран</p><div class="piece-heading"><span class="unit-icon ${piece.team ? 'south' : 'north'}${shieldCanRetreat(piece, config) || archerHasEdgeBonus(piece, config) ? ' veteran' : ''}" data-unit-type="${piece.type}">${icon(piece.type, piece)}</span><div><h2>${LABELS[piece.type]}${shieldCanRetreat(piece, config) || archerHasEdgeBonus(piece, config) ? ' · ветеран' : ''}</h2></div></div><p class="unit-description">${descriptions[piece.type]}${extendsRange ? (config.army.riders ? ' Даёт пешим и конным лучникам +' : ' Даёт лукарям +')+base.rangeBonus+' к дальности.' : ''}${config.isolateSupport && ['attackLamp', 'horn', 'defenseLamp', 'scoutLamp'].includes(piece.type) ? ' Фигуры поддержки не усиливают друг друга.' : ''}</p><div class="stat-grid">${stats}</div>${info.aura > 0 ? `<section class="unit-aura"><strong>${auraTitle}</strong><p>${auraDescription}</p></section>` : ''}${alliedBonuses}</section>`;
 }
 function shieldPromotionDescription() {
   const stats = config.stats.shield, p = config.shieldPromotion, allies = p.allies ?? p;
@@ -796,29 +798,41 @@ function archerPromotionMarkup(open = false) {
   const bonus = enabled ? config.archerEdgeDamageBonus : DEFAULT_CONFIG.archerEdgeDamageBonus;
   return `<details class="archer-promotion" data-archer-promotion${open ? ' open' : ''}><summary>Ветеран</summary><p>Достигнув чужого края, получает +${bonus} к урону.</p>${enabled ? '' : '<p>Это стандартное правило; в текущей партии усиление за край не включено</p>'}</details>`;
 }
-function unitReferenceMarkup(promotionOpen = false, archerPromotionOpen = false) {
-  const statLabels = { move: 'Шаг', damage: 'Урон', range: 'Дальность атаки', fortitude: 'Стойкость' };
-  const fields = Object.keys(statLabels);
+function modeUnitTypes() {
   const army = config.army;
   const unitsPerSide = {
     shield: army.groups * army.shields + (army.centralShields ?? 0) + (army.rearShields ?? 0),
     archer: army.groups * army.archers + (army.rearArchers ?? 0),
+    rider: army.riders,
+    heavy: army.heavy,
     scoutLamp: army.scoutLamps,
     attackLamp: army.attackLamps,
     defenseLamp: army.defenseLamps,
     horn: army.horns
   };
-  const rows = Object.keys(unitsPerSide).filter(type => unitsPerSide[type] > 0 && config.stats[type]).map(type => {
+  const initial = positionKind === 'custom' ? (gamePhase === 'playing' ? history[0]?.state ?? state : state) : null;
+  const customTypes = new Set(initial?.pieces.map(piece => piece.type));
+  return Object.keys(unitsPerSide).filter(type => config.stats[type] &&
+    (customTypes.has(type) || initial?.ply !== 0 && unitsPerSide[type] > 0));
+}
+function unitReferenceMarkup(promotionOpen = false, archerPromotionOpen = false) {
+  const statLabels = { move: 'Шаг', damage: 'Урон', range: 'Дальность атаки', fortitude: 'Стойкость' };
+  const fields = Object.keys(statLabels);
+  const recipients = config.isolateSupport ? 'боевых фигур' : 'всех союзников';
+  const rows = modeUnitTypes().map(type => {
     const stats = config.stats[type];
     let aura = '';
     if (type === 'archer' && stats.aura > 0 && stats.damageBonus > 0) aura = `Аура ${stats.aura} ${plural(stats.aura, ['клетка', 'клетки', 'клеток'])}: урон союзников +${stats.damageBonus}, кроме самого лукаря. Бонусы нескольких лукарей складываются.`;
     if (type === 'archer') {
       aura = `<p class="archer-description">Стреляет издалека, прячется за щитоносцами${aura ? `. ${aura}` : ''}</p>${archerPromotionMarkup(archerPromotionOpen)}`;
     }
-    if (type === 'scoutLamp') aura = `Аура ${stats.aura} ${plural(stats.aura, ['клетка', 'клетки', 'клеток'])}: дальность лучников +${stats.rangeBonus}`;
-    if (type === 'attackLamp') aura = `Аура ${stats.aura} ${plural(stats.aura, ['клетка', 'клетки', 'клеток'])}: шаг ${config.drumMoveAllies ? 'всех союзников' : 'щитоносцев'} +${config.drumShieldMoveBonus ?? 0} при начале действия в ауре${stats.damageBonus > 0 ? `, урон +${stats.damageBonus}` : ''}`;
-    if (type === 'horn') aura = `Аура ${stats.aura} ${plural(stats.aura, ['клетка', 'клетки', 'клеток'])}: урон всех союзников +${stats.damageBonus}`;
-    if (type === 'defenseLamp') aura = `Аура ${stats.aura} ${plural(stats.aura, ['клетка', 'клетки', 'клеток'])}: стойкость +${stats.defenseBonus}`;
+    if (type === 'scoutLamp') aura = `Аура ${stats.aura} ${plural(stats.aura, ['клетка', 'клетки', 'клеток'])}: дальность ${config.army?.riders ? 'пеших и конных лучников' : 'лучников'} +${stats.rangeBonus}`;
+    if (type === 'attackLamp') aura = `Аура ${stats.aura} ${plural(stats.aura, ['клетка', 'клетки', 'клеток'])}: шаг ${config.drumMoveAllies ? recipients : 'щитоносцев'} +${config.drumShieldMoveBonus ?? 0} при начале действия в ауре${stats.damageBonus > 0 ? `, урон +${stats.damageBonus}` : ''}`;
+    if (type === 'horn') aura = `Аура ${stats.aura} ${plural(stats.aura, ['клетка', 'клетки', 'клеток'])}: урон ${recipients} +${stats.damageBonus}`;
+    if ((type === 'attackLamp' || type === 'horn') && stats.rangeBonus > 0) aura += `, дальность ${config.army.riders ? 'пеших и конных лучников' : 'лукарей'} +${stats.rangeBonus}`;
+    if (type === 'defenseLamp') aura = `Аура ${stats.aura} ${plural(stats.aura, ['клетка', 'клетки', 'клеток'])}: стойкость${config.isolateSupport ? ' боевых фигур' : ''} +${stats.defenseBonus}`;
+    if (type === 'rider') aura = 'Стреляет с конечной клетки. За ход может пройти через одного врага, потратив два шага. Клетка сразу за врагом по прямой должна быть свободна.';
+    if (type === 'heavy') aura = 'Проходит через врага так же, как конный лучник. Атакует только соседние клетки. Не прикрывает союзников от стрел.';
     if (type === 'shield') aura = shieldDescriptionMarkup(promotionOpen);
     return `<tr data-reference-type="${type}"><th scope="row"><span class="reference-unit">${LABELS[type]}</span></th>${fields.map(field => `<td data-stat="${field}">${stats[field]}</td>`).join('')}</tr>${aura ? `<tr class="reference-aura" data-reference-aura="${type}"><td colspan="5">${aura}</td></tr>` : ''}`;
   }).join('');
@@ -833,19 +847,19 @@ function matchResult(position) {
     const pieces = position.pieces.filter(piece => piece.team === team);
     if (config.victoryCondition === 'all-units') return pieces.length ? null : 'all';
     if (config.victoryCondition === 'flag-or-combat' && !pieces.some(piece => piece.type === 'defenseLamp')) return 'flag';
-    return pieces.some(piece => piece.type === 'shield' || piece.type === 'archer') ? null : 'combat';
+    return pieces.some(isCombatUnit) ? null : 'combat';
   });
   let reason = '';
   if (winner === 'draw') {
     if (position.drawReason === 'repetition') reason = 'Позиция повторилась четыре раза';
     else if (position.drawReason === 'no-progress') reason = position.mutualDefeat ? `${config.drawRules?.noProgress ?? 100} ходов подряд без гибели фигур` : `${config.drawRules?.noProgress ?? 100} полуходов подряд без прогресса`;
     else if (loss[0] && loss[0] === loss[1]) {
-      reason = { flag: 'Знамёна обеих сторон уничтожены', combat: 'У обеих сторон уничтожены все лучники и щитоносцы', all: 'Все войска разбиты' }[loss[0]];
+      reason = { flag: 'Знамёна обеих сторон уничтожены', combat: 'У обеих сторон уничтожены все боевые фигуры', all: 'Все войска разбиты' }[loss[0]];
     } else if (loss[0] && loss[1]) {
-      reason = loss.map((kind, team) => kind === 'flag' ? `Знамя ${team === 0 ? 'Синих' : 'Красных'} уничтожено` : `У ${team === 0 ? 'Синих' : 'Красных'} уничтожены все лучники и щитоносцы`).join('. ');
+      reason = loss.map((kind, team) => kind === 'flag' ? `Знамя ${team === 0 ? 'Синих' : 'Красных'} уничтожено` : `У ${team === 0 ? 'Синих' : 'Красных'} уничтожены все боевые фигуры`).join('. ');
     }
   } else {
-    reason = { flag: 'Уничтожено знамя противника', combat: 'Уничтожены все лучники и щитоносцы', all: 'Уничтожены все фигуры противника' }[loss[1 - winner]] || '';
+    reason = { flag: 'Уничтожено знамя противника', combat: 'Уничтожены все боевые фигуры', all: 'Уничтожены все фигуры противника' }[loss[1 - winner]] || '';
     if (!reason && position.turn === 1 - winner) reason = `У ${winner === 0 ? 'Красных' : 'Синих'} нет доступных ходов`;
   }
   const viewerTeam = playMode === 'bot' ? humanTeam : playMode === 'online' ? roomView?.selfSeat : null;
@@ -962,6 +976,11 @@ async function checkGameVersion() {
 function renderStartSettings() {
   for (const id of ['first-move', 'play-mode', 'human-side', 'bot-difficulty', 'position-kind', 'board-size']) $('#' + id).disabled = refreshingNewGame;
   $('#first-move').value = firstMove;
+  // The hosted room server uses a different medium formation.
+  const linkPlay = $('#play-mode option[value="online"]');
+  const localMedium = boardSizeForConfig(config) === 'standard';
+  if (linkPlay) linkPlay.disabled = localMedium;
+  if (localMedium) $('#play-mode').dataset.online = 'false';
   const choosingOnline = $('#play-mode').dataset.online === 'true' && playMode !== 'online';
   $('#start-dialog').dataset.playMode = choosingOnline ? 'online' : playMode;
   $('#start-game').disabled = refreshingNewGame;
@@ -1019,7 +1038,7 @@ function render(deaths = [], restoredIds) {
   renderGameResult(state);
   renderScoreboard(state);
   $('#unit-reference').innerHTML = unitReferenceMarkup(Boolean($('#unit-reference [data-shield-promotion]')?.open), Boolean($('#unit-reference [data-archer-promotion]')?.open));
-  $('#config-summary').innerHTML = `<div class="summary-row"><span>Групп на игрока</span><strong>${config.army.groups}</strong></div><div class="summary-row"><span>Состав группы</span><strong>${config.army.shields} ${plural(config.army.shields, ['щитоносец', 'щитоносца', 'щитоносцев'])} + ${config.army.archers} ${plural(config.army.archers, ['лукарь', 'лукаря', 'лукарей'])}</strong></div><div class="summary-row"><span>Барабаны / горны / знамёна / командиры</span><strong>${config.army.attackLamps} / ${config.army.horns ?? 0} / ${config.army.defenseLamps} / ${config.army.scoutLamps}</strong></div><div class="summary-row"><span>Дополнительно в центре</span><strong>${(config.army.centralShields ?? 0) + (config.army.rearShields ?? 0)} щитоносцев / ${config.army.rearArchers ?? 0} лукарей</strong></div><div class="summary-row"><span>Стрельба</span><strong>${config.geometry === 'hex' ? '6 лучей через грани' : config.experiments.squareDiagonals ? '8 направлений' : '4 направления'}</strong></div>`;
+  $('#config-summary').innerHTML = `<div class="summary-row"><span>Групп на игрока</span><strong>${config.army.groups}</strong></div><div class="summary-row"><span>Состав группы</span><strong>${config.army.shields} ${plural(config.army.shields, ['щитоносец', 'щитоносца', 'щитоносцев'])} + ${config.army.archers} ${plural(config.army.archers, ['лукарь', 'лукаря', 'лукарей'])}</strong></div>${config.army.riders ? `<div class="summary-row"><span>Конные лучники / тяжёлая конница</span><strong>${config.army.riders} / ${config.army.heavy}</strong></div>` : ''}<div class="summary-row"><span>Барабаны / горны / знамёна / командиры</span><strong>${config.army.attackLamps} / ${config.army.horns ?? 0} / ${config.army.defenseLamps} / ${config.army.scoutLamps}</strong></div><div class="summary-row"><span>Дополнительно в центре</span><strong>${(config.army.centralShields ?? 0) + (config.army.rearShields ?? 0)} щитоносцев / ${config.army.rearArchers ?? 0} лукарей</strong></div><div class="summary-row"><span>Стрельба</span><strong>${config.geometry === 'hex' ? '6 лучей через грани' : config.experiments.squareDiagonals ? '8 направлений' : '4 направления'}</strong></div>`;
   $('#editor-controls').hidden = !editor;
   $('#pass-turn').hidden = !config.experiments.allowPass || gamePhase !== 'playing';
   setFooterDisabled($('#pass-turn'), !humanCanMove(), !humanCanMove(state, true));
@@ -1048,7 +1067,7 @@ function render(deaths = [], restoredIds) {
   $('#board-hint').hidden = true;
   document.querySelectorAll('[data-team]').forEach(b => b.classList.toggle('active', Number(b.dataset.team) === editorTeam));
   $('#erase-tool').classList.toggle('selected-tool', tool === 'erase');
-  $('#piece-palette').innerHTML = TYPES.map(type => `<button class="palette-item ${tool === type ? 'active' : ''}" data-tool="${type}">${icon(type)}<span>${LABELS[type]}</span></button>`).join('');
+  $('#piece-palette').innerHTML = TYPES.filter(type => config.stats[type]).map(type => `<button class="palette-item ${tool === type ? 'active' : ''}" data-tool="${type}">${icon(type)}<span>${LABELS[type]}</span></button>`).join('');
   renderOnlineRoom();
   save();
   if (currentDeaths.length && !combat) deathEffectTimer = setTimeout(() => { currentDeaths = []; render(); }, DEATH_EFFECT_DURATION);
@@ -1359,6 +1378,7 @@ function roomErrorText(error) {
     STORAGE_UNAVAILABLE: 'Не удалось сохранить участие. Разрешите хранение данных в браузере и повторите вход.',
     INVALID_IDENTITY: 'Не удалось прочитать сохранённое участие. Попробуйте открыть комнату в прежнем браузере.',
     INVALID_ROOM: 'Ссылка на комнату неверна. Проверьте ссылку приглашения.',
+    RULES_CHANGED: 'Правила обновились. Заверши эту партию и начни новую.',
     STALE_REVISION: 'Позиция изменилась. Дождитесь обновления и повторите действие.',
     MATCH_CONFLICT: 'Партия уже завершена. Дождитесь обновления комнаты.',
     STALE_MATCH: 'Партия уже завершена. Дождитесь обновления комнаты.',
@@ -1374,7 +1394,7 @@ function openOnlineRoom(roomId = null) {
   roomLocalGame = clone({ config, state, history, log, playMode, humanTeam, firstMove, botDifficulty, gamePhase, positionKind, previousGame, startPreferences, lastTurn, gameVersion, editor });
   resetBotContext(); clearTimeout(deathEffectTimer); currentDeaths = [];
   playMode = 'online'; gamePhase = 'setup'; editor = false; positionKind = 'default';
-  config = clone(roomId ? DEFAULT_CONFIG : config); state = createGame(config); history = []; log = []; selected = null;
+  config = clone(roomId ? START_GAME_CONFIG : config); state = createGame(config); history = []; log = []; selected = null;
   roomTarget = roomId; roomSnapshot = null; roomView = null; roomError = ''; roomConnecting = false;
   $('#play-mode').dataset.online = 'false';
   document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
@@ -1516,6 +1536,7 @@ function renderScoreboard(position) {
   const seated = roomView?.selfSeat === 0 || roomView?.selfSeat === 1;
   const canClaim = snapshot && waiting && !seated && roomView.status === 'connected' && !roomView.pending && !roomConnecting;
   const result = matchResult(position);
+  const unitTypes = modeUnitTypes();
   const teamCards = [0, 1].map(team => {
     const seat = snapshot?.seats[team], free = online && !seat;
     const side = team === 0 ? 'Синих' : 'Красных';
@@ -1528,7 +1549,7 @@ function renderScoreboard(position) {
     const title = `<span class="team-title">${role}</span>${desktop && shortRole ? `<span class="team-title team-title-short">${shortRole}</span>` : ''}`;
     const pieces = position.pieces.filter(piece => piece.team === team), count = pieces.length;
     const active = gamePhase === 'playing' && position.turn === team && position.winner === null && !editor && !combat && !currentDeaths.length;
-    const roster = TYPES.map(type => {
+    const roster = TYPES.filter(type => unitTypes.includes(type)).map(type => {
       const amount = pieces.filter(piece => piece.type === type).length, label = `${LABELS[type]}: ${amount}`;
       return `<li class="team-unit ${amount ? '' : 'empty'}" data-unit-type="${type}" title="${label}" aria-label="${label}">${icon(type)}<span aria-hidden="true">${amount}</span></li>`;
     }).join('');
@@ -1715,13 +1736,13 @@ function fillSettings(c) {
   const settingsTypes = TYPES.filter(type => c.stats[type]);
   const form = $('#settings-form'); form.elements.geometry.value = c.geometry; form.elements.size.value = c.size; form.elements.auraDefenseCap.value = c.auraDefenseCap ?? -1; form.elements.victoryCondition.value = c.victoryCondition ?? 'all-units'; form.elements.deploymentOffset.value = c.deploymentOffset ?? 0; form.elements.drumShieldMoveBonus.value = c.drumShieldMoveBonus ?? 0;
   $('#army-inputs').innerHTML = armyFields.map(([name, label]) => `<label>${label}<input type="number" name="army.${name}" value="${c.army[name] ?? 0}" min="0" max="${name === 'groups' ? 6 : 12}" required></label>`).join('');
-  $('#stats-table').innerHTML = `<thead><tr><th>Параметр</th>${settingsTypes.map(t => `<th>${LABELS[t]}</th>`).join('')}</tr></thead><tbody>${statFields.map(([field, label]) => `<tr><td>${label}</td>${settingsTypes.map(type => { const na = (type === 'horn' && ['damage','range','rangeBonus','defenseBonus'].includes(field)) || (type === 'scoutLamp' && ['damageBonus','defenseBonus'].includes(field)) || (type === 'attackLamp' && field === 'rangeBonus') || (type === 'defenseLamp' && ['damage', 'range'].includes(field)) || (type === 'archer' && ['rangeBonus', 'defenseBonus'].includes(field)) || (type === 'shield' && ['damageBonus', 'rangeBonus'].includes(field)) || (type === 'attackLamp' && field === 'defenseBonus') || (type === 'defenseLamp' && ['damageBonus', 'rangeBonus'].includes(field)); return `<td>${na ? '<span class="na">—</span>' : `<input aria-label="${LABELS[type]}: ${label}" name="stats.${type}.${field}" type="number" min="${field === 'move' ? 1 : 0}" max="${field === 'move' ? 6 : 20}" value="${c.stats[type][field]}" required>`}</td>`; }).join('')}</tr>`).join('')}</tbody>`;
+  $('#stats-table').innerHTML = `<thead><tr><th>Параметр</th>${settingsTypes.map(t => `<th>${LABELS[t]}</th>`).join('')}</tr></thead><tbody>${statFields.map(([field, label]) => `<tr><td>${label}</td>${settingsTypes.map(type => { const na = (type === 'horn' && ['damage','range','defenseBonus'].includes(field)) || (type === 'scoutLamp' && ['damageBonus','defenseBonus'].includes(field)) || ((type === 'attackLamp' || type === 'horn') && field === 'rangeBonus' && !c.stats[type].rangeBonus) || (type === 'defenseLamp' && ['damage', 'range'].includes(field)) || (type === 'archer' && ['rangeBonus', 'defenseBonus'].includes(field)) || (type === 'shield' && ['damageBonus', 'rangeBonus'].includes(field)) || (type === 'attackLamp' && field === 'defenseBonus') || (type === 'defenseLamp' && ['damageBonus', 'rangeBonus'].includes(field)); return `<td>${na ? '<span class="na">—</span>' : `<input aria-label="${LABELS[type]}: ${label}" name="stats.${type}.${field}" type="number" min="${field === 'move' ? 1 : 0}" max="${field === 'move' ? 6 : 20}" value="${c.stats[type][field]}" required>`}</td>`; }).join('')}</tr>`).join('')}</tbody>`;
   $('#promotion-inputs').innerHTML = promotionFields.map(([name, label]) => `<label>${label}<input aria-label="Щитоносец после края: ${label}" type="number" name="shieldPromotion.${name}" value="${c.shieldPromotion[name]}" min="0" max="20" required></label>`).join('');
   const allies = c.shieldPromotion.allies ?? c.shieldPromotion;
   $('#promotion-allies-inputs').innerHTML = promotionAllyFields.map(([name, label]) => `<label>${label}<input aria-label="Аура ветерана: ${label}" type="number" name="shieldPromotion.allies.${name}" value="${allies[name]}" min="0" max="20" required></label>`).join('');
   $('#experiment-inputs').innerHTML = experimentFields.map(([name, label]) => `<label><input type="checkbox" name="experiment.${name}" ${c.experiments[name] ? 'checked' : ''}>${label}</label>`).join('');
-  if ($('#drum-move-label')) $('#drum-move-label').textContent = `Барабан: бонус шага ${c.drumMoveAllies ? 'всех союзников' : 'щитоносцев'}`;
-  if ($('#drum-move-help')) $('#drum-move-help').textContent = `Дополнительный шаг получает ${c.drumMoveAllies ? 'любая союзная фигура, начинающая' : 'союзный щитоносец, начинающий'} действие в ауре барабана. Дальность перемещения сохраняется до конца этого действия`;
+  if ($('#drum-move-label')) $('#drum-move-label').textContent = `Барабан: бонус шага ${c.drumMoveAllies ? (c.isolateSupport ? 'боевых фигур' : 'всех союзников') : 'щитоносцев'}`;
+  if ($('#drum-move-help')) $('#drum-move-help').textContent = `Дополнительный шаг получает ${c.drumMoveAllies ? (c.isolateSupport ? 'боевая фигура, начинающая' : 'любая союзная фигура, начинающая') : 'союзный щитоносец, начинающий'} действие в ауре барабана. Дальность перемещения сохраняется до конца этого действия`;
   $('#settings-error').textContent = ''; updateSizeLabel(); globalThis.window?.gameSelects?.sync();
 }
 function updateSizeLabel() { const form = $('#settings-form'), hex = form.elements.geometry.value === 'hex'; $('#size-label').textContent = hex ? 'Радиус поля' : 'Сторона поля'; form.elements.size.min = hex ? 3 : 6; form.elements.size.max = hex ? 7 : 12; }
@@ -1807,7 +1828,7 @@ tableRattle = new TableRattle({ surface: $('.board-wrap'), board: $('#board'), o
 tableKnocks = new TableKnocks({ surface: $('.board-wrap'), board: $('#board'), audio: gameAudio,
   onShake: () => tableRattle.start(),
   canShake: () => !tableRattle.active,
-  canKnock: () => !boardCamera?.zoomed && ready && gamePhase === 'playing' && !editor && !reviewingTurn && !reviewLoading
+  canKnock: () => selected === null && !boardCamera?.zoomed && ready && gamePhase === 'playing' && !editor && !reviewingTurn && !reviewLoading
     && !roomMovePreview && !movement && !combat && !currentDeaths.length && !isBotTurn() && !botRunner.active
     && !hint?.pending && !document.hidden && !$('dialog[open]') && $('#rules-dialog')?.hidden !== false });
 createGuideController({ onAnalytics:(type,extra) => { browserAnalytics.event(type,extra); queueMicrotask(trackGameTime); }, icons: ICON_PATHS, renderBadges: unitBadges, audio: gameAudio,

@@ -1,4 +1,4 @@
-import { DEFAULT_CONFIG, LABELS, TEAM_NAMES } from './rules.js';
+import { CAVALRY_CONFIG, LABELS, TEAM_NAMES } from './rules.js';
 import { renderTokenBody } from './token-presentation.js';
 import { clone, cells, analyze, inspectCell, move, movementPath, reachable } from './engine.js';
 import { hexGridPoint, hexGridPolygon, unitAppearance, inspectionDamageArrows, renderDamageArrows, damageArrowMarkers, renderMovingToken, renderDeathEffects, attackReachPresentation, auraCircleMarkup, lethalAttackPresentation, renderHintArrow } from './board-presentation.js';
@@ -11,19 +11,19 @@ export const TRAINING_ACTIONS = [
   { id: 's-shield-left', to: { q: 0, r: -1 } }
 ];
 export const TRAINING_COPY = [
-  ['Лукари держат под перекрёстным огнём щитоносцев. Первым ходом атакуем щитоносцем щитоносца противника. Вместе с лукарем они нанесут достаточно урона, чтобы вывести его из игры. Действуй!'],
+  ['Выбери левого красного щитоносца и передвинь его на клетку со стрелкой. Он ударит вместе с лукарём. Их общего урона хватит, чтобы пробить строй.'],
   ['Теперь враг контратакует — ставит оставшегося щитоносца между двумя нашими',
     'Он ударит по обоим. Наш левый выдержит 5 урона при стойкости 6. Правый получит ещё и 2 урона от лукаря: всего 7 против стойкости 6 — и погибнет.',
     'Вражеский щитоносец тоже погибнет под ответным огнём. Атаки происходят одновременно: фигура успевает ударить, даже если в этом же бою погибает'],
-  ['Знамя врага осталось без защиты. Перемести оставшегося щитоносца на клетку со стрелкой — он уничтожит знамя и принесет победу'],
+  ['Знамя врага осталось без защиты. Перемести оставшегося щитоносца на клетку со стрелкой — он уничтожит знамя и принесёт победу'],
   ['Победа! Ты уничтожил вражеское знамя и сохранил своё']
 ];
 const sameCell = (a, b) => a && b && a.q === b.q && a.r === b.r;
 
 export function createShowcaseBattle() {
-  const config = clone(DEFAULT_CONFIG);
+  const config = clone(CAVALRY_CONFIG);
   config.geometry = 'hex'; config.size = 3;
-  config.army = { ...config.army, groups: 2, shields: 1, archers: 1, attackLamps: 0, scoutLamps: 0, horns: 0, defenseLamps: 1, centralShields: 0, rearArchers: 0, rearShields: 0 };
+  config.army = { ...config.army, groups: 2, riders: 0, heavy: 0, shields: 1, archers: 1, attackLamps: 0, scoutLamps: 0, horns: 0, defenseLamps: 1, centralShields: 0, rearArchers: 0, rearShields: 0 };
   const south = [
     ['shield-left', 'shield', -1, 1], ['shield-right', 'shield', 0, 1],
     ['bow-left', 'archer', -2, 2], ['flag', 'defenseLamp', -1, 2], ['bow-right', 'archer', 0, 2]
@@ -35,12 +35,32 @@ export function createShowcaseBattle() {
 }
 
 // Unit demos share the tutorial battle's controller, preview and combat presentation.
-export const UNIT_BATTLE_SCENES = ['unit-shield', 'unit-shield-defense', 'unit-shield-formation', 'unit-drum-shield', 'unit-archer', 'unit-archer-veteran', 'unit-flag-defense'];
+export const UNIT_BATTLE_SCENES = ['unit-shield', 'unit-shield-defense', 'unit-shield-formation', 'unit-drum-shield', 'unit-archer', 'unit-archer-veteran', 'unit-rider', 'unit-heavy', 'unit-flag-defense'];
 export function createUnitBattle(sceneKey) {
-  const config = clone(DEFAULT_CONFIG);
+  const config = clone(CAVALRY_CONFIG);
   config.geometry = 'hex'; config.size = 3; config.victoryCondition = 'all-units';
   const piece = (id, type, team, q, r) => ({id, type, team, q, r});
   const scenarios = {
+    'unit-rider': {
+      title: 'Конный лучник',
+      description: 'На среднем поле конница может пройти через одного врага за ход. На это уходят два шага. Клетка сразу за врагом по прямой должна быть свободна.',
+      pieces: [piece('rider','rider',1,0,2), piece('guard','shield',0,0,1), piece('bow','archer',0,0,-3), piece('drum','attackLamp',0,-2,-1)],
+      actions: [{id:'rider',to:{q:0,r:-1}}],
+      copy: [
+        ['Выбери конного лучника. Пройди сквозь щитоносца и сделай ещё один шаг по прямой до отмеченной клетки. Проверь, кого достанут стрелы.'],
+        ['Конный лучник прошёл 3 клетки и поразил две цели на расстоянии 2 клеток. Он получил 2 урона и выжил. Под горном вражеский лукарь нанёс бы 3 урона и сбил всадника.']
+      ]
+    },
+    'unit-heavy': {
+      title: 'Тяжёлая конница',
+      description: 'Тяжёлая конница ходит на 3 клетки и наносит 6 урона каждому соседнему врагу. При стойкости 4 даже удар одного щитоносца для неё смертелен.',
+      pieces: [piece('heavy','heavy',1,0,3), piece('flag','defenseLamp',1,-3,2), piece('left','shield',0,0,-1), piece('right','shield',0,1,-1)],
+      actions: [{id:'heavy',to:{q:0,r:0}}],
+      copy: [
+        ['Щитоносцы прикрывают друг друга. У каждого стойкость 6. Подведи тяжёлую конницу к обоим и посмотри в прогнозе, кто погибнет.'],
+        ['Каждый щитоносец получил 6 урона. Вместе они нанесли всаднику 10 урона. Все трое погибли одновременно.']
+      ]
+    },
     'unit-flag-defense': {
       title: 'Знамя — не обуза',
       description: 'Аура знамени добавляет стойкости его защитникам',
@@ -65,7 +85,7 @@ export function createUnitBattle(sceneKey) {
     'unit-shield-defense': {
       title: 'Щитоносец — защитник',
       description: 'Щитоносец перекрывает вражеские стрелы. Поставь его между своим лукарём и вражеским, чтобы закрыть союзника от выстрела',
-      pieces: [piece('blue','shield',1,1,0), piece('ally','archer',1,0,2), piece('enemy','archer',0,0,-2)],
+      pieces: [piece('blue','shield',1,1,0), piece('ally','archer',1,0,1), piece('enemy','archer',0,0,-2)],
       actions: [{id:'blue',to:{q:0,r:0}}],
       copy: [
         ['Выбери красного щитоносца. Поставь его между двумя лукарями на отмеченную стрелкой клетку. Посмотри прогноз: щитоносец примет выстрел и защитит союзника.'],
@@ -84,7 +104,7 @@ export function createUnitBattle(sceneKey) {
     },
     'unit-drum-shield': {
       title: 'Барабан и щитоносец',
-      description: 'Барабан добавляет союзникам один шаг. Вместе с ним щитоносец за один ход достаёт до вражеского лукаря',
+      description: 'Барабан даёт боевым фигурам в своей ауре один дополнительный шаг. Вместе с ним щитоносец за один ход достаёт до вражеского лукаря',
       pieces: [piece('blue','shield',1,0,2), piece('drum','attackLamp',1,-3,3), piece('enemy','archer',0,0,-1)],
       actions: [{id:'drum',to:{q:-1,r:3}}, {id:'blue',to:{q:0,r:0}}],
       copy: [
@@ -96,7 +116,7 @@ export function createUnitBattle(sceneKey) {
     'unit-archer-veteran': {
       title: 'Лукарь — ветеран',
       description: 'Обычный лукарь не может в одиночку расправиться с знаменем противника. Проверь, удастся ли это ветерану',
-      pieces: [piece('blue','archer',1,0,-2), piece('enemy','defenseLamp',0,0,1)],
+      pieces: [piece('blue','archer',1,0,-2), piece('enemy','defenseLamp',0,0,0)],
       actions: [{id:'blue',to:{q:0,r:-3}}],
       copy: [
         ['Обычный лукарь наносит 2 урона, а стойкость знамени — 3. Выбери лукаря и сделай ход на край, чтобы проверить атаку ветерана'],
@@ -105,12 +125,12 @@ export function createUnitBattle(sceneKey) {
     },
     'unit-archer': {
       title: 'Лукарь, горн и командир',
-      description: 'Горн усиливает урон лукаря с 2 до 3, а командир увеличивает дальность с 4 до 5. Вместе они помогают уничтожить цель, до которой лукарь раньше не доставал',
-      pieces: [piece('commander','scoutLamp',1,-2,0), piece('archer','archer',1,0,2), piece('horn','horn',1,1,1), piece('enemy','archer',0,0,-3)],
+      description: 'Горн даёт боевым фигурам +1 к урону. На среднем поле командир сам не атакует, зато увеличивает дальность пеших и конных лучников на одну клетку.',
+      pieces: [piece('commander','scoutLamp',1,-3,1), piece('archer','archer',1,0,2), piece('horn','horn',1,1,1), piece('enemy','archer',0,0,-2)],
       actions: [{id:'commander',to:{q:-1,r:1}}],
       copy: [
-        ['Враг стоит в пяти клетках от нашего лукаря. Горн уже дал лукарю +1 к урону, но его дальности 4 не хватает. Выбери командира и подведи его к лукарю на отмеченную клетку.'],
-        ['Командир увеличил дальность лукаря до 5. Под усилением горна лукарь нанёс 3 урона и уничтожил цель, до которой прежде не доставал']
+        ['Враг в четырёх клетках, а наш лукарь стреляет на три. Подведи командира к лукарю. Горн уже усилил выстрел.'],
+        ['С командиром лукарь стреляет на 4 клетки. Под усилением горна лукарь нанёс 3 урона и уничтожил цель, до которой прежде не доставал']
       ]
     }
   };
@@ -337,7 +357,7 @@ export function renderShowcaseBattle(battle = createShowcaseBattle(), icons = {}
     <h3 id="showcase-title">${battle.title||'Учебный бой'}</h3>${battle.description?`<p class="training-description">${battle.description}</p>`:''}
     <div class="lesson-scene training-card">
     <div class="training-layout"><div class="showcase-field">
-      <svg class="lesson-board showcase-board" data-combat-phase="${battle.presentation?.phase || 'idle'}" viewBox="${minX} ${minY} ${width} ${height}" role="group" aria-label="${battle.title||'Учебный бой'}. 37 клеток. Синие: ${counts[0]} фигур. Красные: ${counts[1]} фигур.">${defs}${tiles}<g id="training-overlays" pointer-events="none"><g clip-path="url(#training-field-clip)">${auras}</g>${reach.markup}</g><g id="training-units">${pieces}</g><g id="training-effects" pointer-events="none"><g class="attack-lines">${damageArrows}</g>${movement}${deathEffects}${guide}</g></svg>
+      <svg class="lesson-board showcase-board" data-combat-phase="${battle.presentation?.phase || 'idle'}" viewBox="${minX} ${minY} ${width} ${height}" role="group" aria-label="${battle.title||'Учебный бой'}. 37 клеток. Количество фигур у Синих — ${counts[0]}, у Красных — ${counts[1]}.">${defs}${tiles}<g id="training-overlays" pointer-events="none"><g clip-path="url(#training-field-clip)">${auras}</g>${reach.markup}</g><g id="training-units">${pieces}</g><g id="training-effects" pointer-events="none"><g class="attack-lines">${damageArrows}</g>${movement}${deathEffects}${guide}</g></svg>
       </div><aside class="lesson-details training-advice" id="training-advice" aria-label="Подсказка к учебному бою" aria-live="polite">${advice.map(text => `<p>${text}</p>`).join('')}${control ? `<div class="unit-demo-controls">${control}</div>` : ''}</aside>
     </div></div></section>`;
   // All SVG references and update targets stay local when several battles share a page.

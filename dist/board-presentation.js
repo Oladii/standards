@@ -399,6 +399,7 @@ export function unitStatParts(piece, position, config) {
 export function alliedBonusDetails(piece, position, config) {
   const power = effective(piece, position, config);
   const remaining = Object.fromEntries(unitStatParts(piece, position, config).map(part => [part.field, Math.max(0, part.allied)]));
+  let drumHornRange = 0;
   return power.sources.map(id => {
     const source = position.pieces.find(p => p.id === id);
     const veteran = shieldCanRetreat(source, config);
@@ -407,9 +408,14 @@ export function alliedBonusDetails(piece, position, config) {
     const raw = {
       ...(source.type === 'attackLamp' && (config.drumMoveAllies || piece.type === 'shield') && config.drumShieldMoveBonus ? { move: config.drumShieldMoveBonus } : {}),
       damage: offensive ? aura.damageBonus : 0,
-      range: offensive && piece.type !== 'shield' && !(piece.type === 'scoutLamp' && config.stats.scoutLamp.damage > 0 && config.stats.scoutLamp.range > 0) ? aura.rangeBonus : 0,
+      range: offensive && piece.type !== 'shield' && piece.type !== 'heavy' && !(piece.type === 'scoutLamp' && config.stats.scoutLamp.damage > 0 && config.stats.scoutLamp.range > 0) ? aura.rangeBonus : 0,
       fortitude: (veteran || ['shield', 'defenseLamp'].includes(source.type)) && (!config.shieldDefenseOnly || source.type !== 'shield' || piece.type === 'shield') ? aura.defenseBonus : 0
     };
+    if (config.stats.horn?.rangeBonus && (source.type === 'attackLamp' || source.type === 'horn')) {
+      const shared = piece.type === 'archer' || piece.type === 'rider' ? Math.max(drumHornRange, raw.range) : 0;
+      raw.range = shared - drumHornRange;
+      drumHornRange = shared;
+    }
     const bonuses = Object.fromEntries(Object.entries(raw).map(([field, value]) => {
       const applied = Math.min(value, remaining[field]);
       remaining[field] -= applied;
@@ -431,7 +437,7 @@ export function attackReachPresentation(piece, position, config, {point, polygon
     const friendly = piece.team === friendlyTeam ? ' friendly-target' : '';
     if (target) outlines.push(`<polygon class="attack-target-fill ${displayTeam ? 'south' : 'north'}" data-threat-cell="${key(cell.q, cell.r)}" transform="translate(${x},${y})" points="${polygonPoints}"/>`);
     if (!target) {
-      const kind = piece.type === 'archer' ? 'arrow' : 'sword';
+      const kind = piece.type === 'archer' || piece.type === 'rider' ? 'arrow' : 'sword';
       const glyph = kind === 'arrow'
         ? '<path d="M3 21 18 6M13 5l8-2-2 8Z"/><path d="M3 15l5 1 1 5M6 12l5 1 1 5"/>'
         : '<path d="m5 19 9-9M10 8l6-6 6-1-1 6-6 6M6 12l6 6M3 21l3-3"/>';

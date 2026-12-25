@@ -77,7 +77,7 @@ test('a movement aura forecast changes real bonuses without hovering every other
 test('the reference uses the design order and separates veteran power from ally aura', () => {
   const app = fs.readFileSync(new URL('../dist/app.js', import.meta.url), 'utf8');
   const context = vm.createContext({
-    config: structuredClone(DEFAULT_CONFIG), LABELS,
+    config: structuredClone(DEFAULT_CONFIG), positionKind: 'default', LABELS,
     plural: (value, forms) => forms[value === 1 ? 0 : value < 5 ? 1 : 2]
   });
   vm.runInContext(app.slice(app.indexOf('function shieldPromotionDescription('), app.indexOf('function matchResult(')), context);

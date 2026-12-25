@@ -133,7 +133,7 @@ function strategyBonus(state,report,config,team,teams,shieldTeams,archerTeams) {
    if(covered)value+=16;
   }
  } else if(PLAN==='ranged') {
-  const targets=enemies.map(p=>{const hit=report.get(p.id),shots=hit.attackers.filter(a=>a.type==='archer'),damage=shots.reduce((s,a)=>s+a.damage,0);return 80*Math.min(1,damage/Math.max(1,hit.fortitude))**2+12*Math.max(0,shots.length-1);}).sort((a,b)=>b-a);
+  const targets=enemies.map(p=>{const hit=report.get(p.id),shots=hit.attackers.filter(a=>a.type==='archer'||a.type==='rider'),damage=shots.reduce((s,a)=>s+a.damage,0);return 80*Math.min(1,damage/Math.max(1,hit.fortitude))**2+12*Math.max(0,shots.length-1);}).sort((a,b)=>b-a);
   value+=(targets[0]||0)+.4*(targets[1]||0);
   for(const p of archers){const power=report.get(p.id);if(power.sources.some(id=>{const source=own.find(q=>q.id===id);return ['attackLamp','horn'].includes(source?.type)&&(config.stats[source.type]?.damageBonus??0)>0;}))value+=10;if(power.sources.some(id=>own.find(q=>q.id===id)?.type==='scoutLamp'))value+=5;
    if(archers.some(q=>q.id!==p.id&&distance(p,q,config)<=2))value+=8;
@@ -173,7 +173,7 @@ function veteranPriorityRoutes(state,config){
 // small beam, then looks four half-moves ahead by default. No game rules or
 // outcomes are invented for the UI. Current rules adjudicate draws in the engine;
 // historical rulesets retain their original search preference against repetition.
-const PIECE_VALUES = PLAN === 'formation' ? {shield:6,archer:3,attackLamp:6,horn:6,defenseLamp:5,scoutLamp:4} : {shield:4,archer:4,attackLamp:7,horn:7,defenseLamp:5,scoutLamp:5};
+const PIECE_VALUES = PLAN === 'formation' ? {shield:6,archer:3,rider:4,heavy:6,attackLamp:6,horn:6,defenseLamp:5,scoutLamp:4} : {shield:4,archer:4,rider:4,heavy:6,attackLamp:7,horn:7,defenseLamp:5,scoutLamp:5};
 const ROOT_BEAM = 8, REPLY_BEAM = 3, WIN_SCORE = 1e7;
 const WIDE_TRAINING_ALTERNATIVE_NODES = 10000;
 
@@ -242,7 +242,7 @@ function evaluate(state, report, config, team, repeated) {
   for (const piece of state.pieces) {
     teams[piece.team].push(piece);
     if (piece.type === 'shield') shields[piece.team].push(piece);
-    else if (piece.type === 'archer') archers[piece.team].push(piece);
+    else if (piece.type === 'archer' || piece.type === 'rider') archers[piece.team].push(piece);
   }
   const bounds = [damageBound(teams[0], config), damageBound(teams[1], config)];
   const scores = [0, 0];
@@ -253,16 +253,16 @@ function evaluate(state, report, config, team, repeated) {
     if (info.dead) scores[piece.team] -= 30 * PIECE_VALUES[piece.type];
     const usefulDefense = Math.min(info.defenseBonus, Math.max(0, enemyBound - config.stats[piece.type].fortitude + (enemyBound > 0 ? 1 : 0)));
     scores[piece.team] += (info.damage > 0 && info.range > 0 ? info.damageBonus : 0) * 3 + usefulDefense * 3
-      + (piece.type === 'archer' ? info.rangeBonus * 2 : 0);
+      + (piece.type === 'archer' || piece.type === 'rider' ? info.rangeBonus * 2 : 0);
     if (shieldCanRetreat(piece, config)) scores[piece.team] += PLAN === 'veteran' ? 110 : 15;
     scores[1 - piece.team] += Math.min(info.incoming / Math.max(1, info.fortitude), 1) * 4;
     if (info.damage > 0 && info.range > 0 && enemies.length) {
       let chase = Infinity;
       for (const target of enemies) chase = Math.min(chase, distance(piece, target, config)
         / (target.type === 'shield' || target.type === 'attackLamp' || target.type === 'defenseLamp' || target.type === 'scoutLamp' || target.type === 'horn' ? 1 : 1.4));
-      const comfort = piece.type === 'archer' ? 2 : 1, finishing = enemies.length <= 2 ? 3 : 1;
+      const comfort = piece.type === 'archer' || piece.type === 'rider' ? 2 : 1, finishing = enemies.length <= 2 ? 3 : 1;
       scores[piece.team] -= finishing * Math.max(0, chase - comfort) * (piece.type === 'shield' ? 2 : 1.4);
-      if (piece.type === 'archer' && chase < 2) scores[piece.team] -= 2;
+      if (comfort === 2 && chase < 2) scores[piece.team] -= 2;
     }
     if (piece.type === 'archer' && piece.group != null && isLethalDamage(enemyBound, config.stats.archer.fortitude)) {
       for (const guard of shields[piece.team]) {
@@ -568,7 +568,7 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
       matches: (action, victim) => prepared.get(actionKey(action)) === victim.id,
       targets: new Set(prepared.values()).size
     };
-    closing = [0, 1].every(side => ['archer', 'shield'].every(type =>
+    closing = [0, 1].every(side => ['archer', 'shield', 'rider', 'heavy'].every(type =>
       state.pieces.filter(p => p.team === side && p.type === type).length < 2));
     const hasPreparedCapture = preparedCaptures.targets > 0;
     stats.trainingRules = {

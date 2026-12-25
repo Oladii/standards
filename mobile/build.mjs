@@ -81,7 +81,7 @@ export async function mobilePage(web, { preview = false } = {}) {
   change(counter, `<button id="home-back" class="button" type="button" aria-label="На главный экран">${back}</button><div class="mobile-turn" role="status" aria-atomic="true"><strong id="team-name"></strong><span id="move-counter" class="move-counter"></span></div><span id="team-flag" aria-hidden="true"></span>`);
   const hintPanel = '<div id="move-hint" class="move-hint" role="status" aria-label="Совет" aria-live="polite" hidden><div id="hint-message"></div></div>';
   change('        ' + hintPanel + '\n', '');
-  change('<div class="board-footer">', `<div class="mobile-context"><p id="aura-caption" aria-live="polite"></p>${hintPanel}</div><div class="board-footer"><button id="result-new-game" class="button primary" type="button" hidden>Новая игра</button><div id="move-actions" hidden><button id="cancel-move" class="button">Отмена</button><button id="commit" class="button">Сделать ход</button></div>`);
+  change('<div class="board-footer">', `<div class="mobile-context"><p id="unit-caption" aria-live="polite"></p><p id="aura-caption" aria-live="polite"></p>${hintPanel}</div><div class="board-footer"><button id="result-new-game" class="button primary" type="button" hidden>Новая игра</button><div id="move-actions" hidden><button id="cancel-move" class="button">Отмена</button><button id="commit" class="button">Сделать ход</button></div>`);
   for (const [id, icon] of Object.entries({'show-hint': hint, undo, 'review-previous': previous, 'review-current': next})) {
     page = between(page, `<button id="${id}"`, '</button>', page.match(new RegExp(`<button id="${id}"[^>]*>`))[0] + icon);
   }
@@ -127,10 +127,10 @@ export async function mobilePage(web, { preview = false } = {}) {
   // An existing bot match can continue on a phone. Keep native same-device saves
   // intact when starting a separate mobile match.
   if (preview) {
-    change("const STORAGE = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-wide-board-v4';", "const STORAGE = 'mobile-game-wide-board-preview-v4';");
+    change("const STORAGE = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-r5-5-4-mixed';", "const STORAGE = 'mobile-game-r5-5-4-mixed';");
     change(`const archiveEndpoint = $('meta[name="game-archive-endpoint"]')?.content || '';`, "const archiveEndpoint = '';");
   } else {
-    change("const STORAGE = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-wide-board-v4';", "const desktopStorage = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-wide-board-v4';\nconst STORAGE = desktopStorage + '-mobile';");
+    change("const STORAGE = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-r5-5-4-mixed';", "const desktopStorage = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-r5-5-4-mixed';\nconst STORAGE = desktopStorage + '-mobile';");
     change('const raw = localStorage.getItem(STORAGE);', `let raw = localStorage.getItem(STORAGE);
   if (raw === null) {
     const previous = localStorage.getItem(desktopStorage);

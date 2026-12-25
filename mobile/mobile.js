@@ -26,19 +26,24 @@ function refreshMobileInspection() {
 }
 function syncMobileBoard() {
   $('#move-actions').hidden = !mobileTarget;
-  const piece = inspectionContext().piece;
+  const { piece, position } = inspectionContext();
+  const caption = $('#unit-caption');
+  const stats = piece && ['rider', 'heavy'].includes(piece.type) ? effective(piece, position, config) : null;
+  const unitText = stats ? `${LABELS[piece.type]} · Шаг ${stats.move} · Урон ${stats.damage} · Дальность ${stats.range} · Стойкость ${stats.fortitude}` : '';
+  if (caption.textContent !== unitText) caption.textContent = unitText;
   const aura = piece ? (shieldCanRetreat(piece, config) ? config.shieldPromotion.allies ?? config.shieldPromotion : config.stats[piece.type]) : null;
   const bonuses = [];
+  const recipients = config.isolateSupport && ['attackLamp', 'defenseLamp', 'scoutLamp', 'horn'].includes(piece?.type) ? 'боевых фигур' : 'союзников';
   if (aura?.aura > 0) {
-    if (piece.type === 'attackLamp' && config.drumShieldMoveBonus) bonuses.push('+' + config.drumShieldMoveBonus + ' к шагу ' + (config.drumMoveAllies ? 'союзников' : 'щитоносцев'));
-    if (aura.damageBonus) bonuses.push('+' + aura.damageBonus + ' к урону союзников');
-    if (aura.defenseBonus) bonuses.push('+' + aura.defenseBonus + ' к стойкости ' + (piece.type === 'shield' && config.shieldDefenseOnly ? 'щитоносцев' : 'союзников'));
-    if (aura.rangeBonus) bonuses.push('+' + aura.rangeBonus + ' к дальности лукарей');
+    if (piece.type === 'attackLamp' && config.drumShieldMoveBonus) bonuses.push('+' + config.drumShieldMoveBonus + ' к шагу ' + (config.drumMoveAllies ? recipients : 'щитоносцев'));
+    if (aura.damageBonus) bonuses.push('+' + aura.damageBonus + ' к урону ' + recipients);
+    if (aura.defenseBonus) bonuses.push('+' + aura.defenseBonus + ' к стойкости ' + (piece.type === 'shield' && config.shieldDefenseOnly ? 'щитоносцев' : recipients));
+    if (aura.rangeBonus) bonuses.push('+' + aura.rangeBonus + (config.army.riders ? ' к дальности пеших и конных лучников' : ' к дальности лукарей'));
   }
-  const caption = $('#aura-caption');
+  const auraCaption = $('#aura-caption');
   const bonusText = bonuses.length < 2 ? bonuses[0] : `${bonuses.slice(0, -1).join(', ')} и ${bonuses.at(-1)}`;
   const description = bonuses.length ? `Аура ${auraOwners[piece.type]} даёт ${bonusText}` : '';
-  if (caption.textContent !== description) caption.textContent = description;
+  if (auraCaption.textContent !== description) auraCaption.textContent = description;
 }
 function mobileTap(q,r) {
   if (movement || combat || currentDeaths.length || tableRattle?.active) return;

@@ -75,7 +75,7 @@ test('guide opens as a separate screen and Back restores the game scroll positio
   const panel = ui.nodes['#onboarding-body'];
   assert.equal(panel.attrs['aria-label'], 'Теория');
   assert.deepEqual([...panel.innerHTML.matchAll(/<h3>([^<]*)<\/h3>/g)].map(match => match[1]),
-    ['Дебют', 'Атака', 'Открытый фланг', 'Защита', 'Следи за флангами']);
+    ['Дебют', 'Атака', 'Прорыв конницы', 'Поддержка', 'Открытый фланг', 'Защита', 'Следи за флангами']);
   ui.nodes['#guide-back'].listeners.click();
   assert.equal(ui.nodes['#rules-dialog'].hidden, true);
   assert.equal(ui.classes.has('guide-open'), false);
@@ -146,7 +146,7 @@ test('each figure exercise plays the victory cue once, including demonstrations 
   assert.equal(victories(), UNIT_BATTLE_SCENES.length + 1);
 });
 
-test('seven demos keep their own positions, restart independently and reset on reopening', () => {
+test('nine demos keep their own positions, restart independently and reset on reopening', () => {
   const ui = setup(); ui.controller.open(); ui.tabs().change(1);
   assert.deepEqual([...ui.scenes.keys()], UNIT_BATTLE_SCENES);
   ui.click('unit-archer-veteran', { showcasePiece: 'blue' });

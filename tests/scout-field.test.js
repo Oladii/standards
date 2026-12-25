@@ -36,8 +36,8 @@ test('old games gain only an empty scout schema; full default presets upgrade an
 test('current combined commander and drummer exercises use native range and movement bonuses',()=>{
  const commander=createUnitBattle('unit-archer');
  const result=move(commander.position,commander.config,'commander',commander.actions[0].to);
- assert.equal(analyze(commander.position,commander.config).get('archer').range,4);
- assert.equal(result.report.get('archer').range,5);assert.equal(result.report.get('enemy').dead,true);
+ assert.equal(analyze(commander.position,commander.config).get('archer').range,3);
+ assert.equal(result.report.get('archer').range,4);assert.equal(result.report.get('enemy').dead,true);
  const drum=createUnitBattle('unit-drum-shield');
  assert.equal(analyze(drum.position,drum.config).get('blue').move,1);
  const approach=move(drum.position,drum.config,'drum',drum.actions[0].to);
