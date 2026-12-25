@@ -550,8 +550,26 @@ function createDeployment(config, board) {
     addPair('scoutLamp', null, { q: 3, r: -5 });
     return pieces;
   }
-  const extendedWideSupport = config.size === WIDE_PLAYTEST_CONFIG.size && matchesFormation(WIDE_PLAYTEST_CONFIG, 5);
-  const wideSupport = extendedWideSupport || matchesFormation(PREVIOUS_WIDE_SUPPORT_CONFIG, 5);
+  if (config.size === WIDE_PLAYTEST_CONFIG.size && matchesFormation(WIDE_PLAYTEST_CONFIG, 6)) {
+    // Center each northern rank on q = -r / 2. Leave the last rank free.
+    const ranks = [
+      Array(11).fill('shield'),
+      ['heavy', 'heavy', 'archer', 'archer', 'attackLamp', 'archer', 'archer', 'attackLamp', 'archer', 'archer', 'heavy', 'heavy'],
+      ['rider', 'rider', 'horn', 'archer', 'archer', 'archer', 'horn', 'rider', 'rider'],
+      ['scoutLamp', 'archer', 'archer', 'scoutLamp'],
+      ['archer', 'defenseLamp', 'archer']
+    ];
+    ranks.forEach((rank, index) => {
+      const r = -2 - index;
+      rank.forEach((type, column) => {
+        const x = column - (rank.length - 1) / 2;
+        const group = !x || SUPPORT_TYPES.includes(type) ? null : x < 0 ? 1 : 2;
+        addPair(type, group, { q: x - r / 2, r });
+      });
+    });
+    return pieces;
+  }
+  const wideSupport = matchesFormation(PREVIOUS_WIDE_SUPPORT_CONFIG, 5);
   const centerGap = wideSupport || matchesFormation(PREVIOUS_CENTER_GAP_WIDE_CONFIG);
   const shorterFrontRank = centerGap || matchesFormation(PREVIOUS_TRIMMED_WIDE_CONFIG);
   const filledArcherRank = shorterFrontRank || matchesFormation(PREVIOUS_FILLED_WIDE_CONFIG);
@@ -601,6 +619,10 @@ function createDeployment(config, board) {
     for (const q of [0, 1, 2, 3]) addPair('archer', q < 2 ? 1 : 2, { q, r: -3 });
     for (const [q, type] of [[1, 'horn'], [2, 'defenseLamp'], [3, 'attackLamp']]) {
       addPair(type, null, { q, r: -4 });
+    }
+    if (army.riders) {
+      addPair('rider', 1, { q: 0, r: -4 });
+      addPair('rider', 2, { q: 4, r: -4 });
     }
     return pieces;
   }

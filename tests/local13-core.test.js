@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
-import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_LOCAL_CONFIG, BALANCE_REVISION, updateSavedBalance } from '../dist/rules.js';
+import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_SMALL_PLAYTEST_CONFIG, PREVIOUS_WIDE_SUPPORT_CONFIG, PREVIOUS_LOCAL_CONFIG, BALANCE_REVISION, updateSavedBalance } from '../dist/rules.js';
 import * as E from '../dist/engine.js';
 import * as frozenEngine from '../../outputs/formation-bot-fix-2026-11-12/source/engine.js';
 import { classifyPosition, prepareStartPosition } from '../dist/start-position.js';
@@ -116,6 +116,13 @@ test('allocation-optimized evaluation exactly matches the frozen scores for ever
       if (i % 7 === 0 || state.winner !== null) compare(state, game.config);
     }
   }
-  for (const config of [SMALL_PLAYTEST_CONFIG, DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG]) compare(E.createGame(config), config);
+  // The frozen evaluator predates cavalry and has no values for mounted units.
+  for (const config of [PREVIOUS_SMALL_PLAYTEST_CONFIG, DEFAULT_CONFIG, PREVIOUS_WIDE_SUPPORT_CONFIG]) compare(E.createGame(config), config);
+  for (const config of [SMALL_PLAYTEST_CONFIG, WIDE_PLAYTEST_CONFIG]) {
+    const state = E.createGame(config), report = E.analyze(state, config);
+    for (const [actual] of pairs) for (const team of [0, 1]) for (const repeated of [false, true]) {
+      assert.equal(actual(state, report, config, team, repeated), 0);
+    }
+  }
   assert.ok(checked > 1000);
 });

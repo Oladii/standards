@@ -1,9 +1,10 @@
 // Revision 10 regression fixtures; current archer upgrades are covered in archer-buff.test.js.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {PREVIOUS_SMALL_CONFIG as DEFAULT_CONFIG, PREVIOUS_LOCAL_CONFIG as CURRENT_CONFIG, PREVIOUS_FORMATION_CONFIG, BALANCE_REVISION, updateSavedBalance} from '../dist/rules.js';
-import {clone, createGame, validateConfig, effective, auraReaches, resolve, reachable, move} from '../dist/engine.js';
+import {PREVIOUS_SMALL_CONFIG as DEFAULT_CONFIG, PREVIOUS_LOCAL_CONFIG as CURRENT_CONFIG, PREVIOUS_FORMATION_CONFIG, CAVALRY_CONFIG, SMALL_PLAYTEST_CONFIG, BALANCE_REVISION, updateSavedBalance} from '../dist/rules.js';
+import {clone, createGame, validateConfig, effective, auraReaches, resolve, reachable, move, cells, validateState, analyze} from '../dist/engine.js';
 import {alliedBonusDetails} from '../dist/board-presentation.js';
+import {classifyPosition} from '../dist/start-position.js';
 
 const p=(id,type,team,q,r,v=false)=>({id,type,team,q,r,...(v?{reachedFarEdge:true}:{})});
 const state=pieces=>({pieces,turn:0,ply:0,winner:null});
@@ -62,4 +63,36 @@ test('every legal pair of first actions remains lossless with the actual local e
   for(const a of legal(s)){const x=move(s,c,a.id,a.to);assert.equal(x.deaths.length,0);for(const b of legal(x.state)){pairs++;assert.equal(move(x.state,c,b.id,b.to).deaths.length,0);}}
   assert.equal(pairs,7056);
  }
+});
+
+test('the small cavalry armies deploy 12 pieces per side on the radius-five field',()=>{
+ const c=SMALL_PLAYTEST_CONFIG,board=cells(c),game=createGame(c);
+ assert.equal(board.length,91);
+ assert.equal(game.pieces.length,24);
+ assert.equal(game.winner,null);
+ assert.equal(classifyPosition(game,c),'default');
+ assert.deepEqual(validateState(game,c),game);
+ assert.deepEqual(c.stats,CAVALRY_CONFIG.stats);
+ for(const field of ['isolateSupport','auraDefenseCap','shieldDefenseOnly','drumMoveAllies','drumShieldMoveBonus','shieldPromotion','archerEdgeDamageBonus'])assert.deepEqual(c[field],CAVALRY_CONFIG[field]);
+ const ranks=['···ЩЩЩ···','··ЛЛЛЛ··','·ВБЗГВ·','······'];
+ const code={shield:'Щ',archer:'Л',scoutLamp:'К',defenseLamp:'З',heavy:'Т',rider:'В',horn:'Г',attackLamp:'Б'};
+ for(const team of [0,1]){
+  const army=game.pieces.filter(piece=>piece.team===team),sign=team===1?1:-1;
+  const counts=Object.fromEntries([...new Set(army.map(piece=>piece.type))].map(type=>[type,army.filter(piece=>piece.type===type).length]));
+  assert.deepEqual(counts,{shield:3,archer:4,rider:2,attackLamp:1,defenseLamp:1,horn:1});
+  for(const [i,rank] of ranks.entries()){
+   const row=board.filter(cell=>cell.r===(i+2)*sign).sort((a,b)=>(a.q-b.q)*sign);
+   assert.equal(row.map(cell=>code[army.find(piece=>piece.q===cell.q&&piece.r===cell.r)?.type]??'·').join(''),rank);
+  }
+  const start={...game,turn:team};
+  const actions=army.flatMap(piece=>reachable(piece,start,c).map(to=>({piece,to})));
+  assert.ok(actions.length>0);
+  assert.ok(actions.some(action=>action.piece.type==='rider'));
+  for(const {piece,to} of actions){
+   const result=move(start,c,piece.id,to);
+   assert.equal(result.state.ply,1);
+   assert.ok(!result.deaths.some(dead=>dead.team!==team));
+  }
+ }
+ assert.ok(![...analyze(game,c).values()].some(report=>report.dead));
 });

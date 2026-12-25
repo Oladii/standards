@@ -51,12 +51,12 @@ test('a fully known production revision16 standard pending setup upgrades to cur
 });
 
 for (const [size, config, expected] of [['small', PREVIOUS_SMALL_PLAYTEST_CONFIG, SMALL_PLAYTEST_CONFIG], ['large', PREVIOUS_WIDE_SUPPORT_CONFIG, WIDE_PLAYTEST_CONFIG]]) {
-  test(`a saved ${size} draft gets the expanded board while a running match keeps its board`, () => {
+  test(`a saved ${size} draft gets the new formation while a running match keeps its board`, () => {
     const state = createGame(config);
     const saved = { config, state, balanceRevision: BALANCE_REVISION };
     const draft = setup(saved);
     assert.deepEqual(plain(draft.context.config), expected);
-    assert.deepEqual(plain(draft.context.state), state);
+    assert.deepEqual(plain(draft.context.state), createGame(expected));
     assert.equal(draft.context.startPreferences.boardSize, size);
     assert.equal(draft.checkpoints(), 1);
 

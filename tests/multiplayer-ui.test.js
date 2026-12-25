@@ -628,7 +628,9 @@ test('scoreboard omits types excluded by the deployment and keeps zero counts af
     const smallRoster = createGame(context.config);
     context.renderScoreboard(smallRoster);
     assert.equal(commanders().length, 0);
-    assert.equal(($('#scoreboard').innerHTML.match(/class="team-unit /g) ?? []).length, 10);
+    assert.equal(($('#scoreboard').innerHTML.match(/class="team-unit /g) ?? []).length, 12);
+    assert.equal(($('#scoreboard').innerHTML.match(/aria-label="Конный лучник: 2"/g) ?? []).length, 2);
+    assert.doesNotMatch($('#scoreboard').innerHTML, /Тяжёлая конница/);
 
     context.positionKind = 'custom';
     context.history = [{ state: { ...standardRoster, pieces: standardRoster.pieces.filter(piece => piece.type !== 'horn') } }];

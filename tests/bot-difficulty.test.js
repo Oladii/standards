@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, readBotDifficulty } from '../dist/bot-client.js';
-import { DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, upgradeSelectedBalancePreset } from '../dist/rules.js';
+import { DEFAULT_CONFIG, PREVIOUS_WIDE_SUPPORT_CONFIG, upgradeSelectedBalancePreset } from '../dist/rules.js';
 import { clone, createGame, move, cells, isCombatUnit, validateConfig, validateState } from '../dist/engine.js';
 import { classifyPosition, prepareStartPosition } from '../dist/start-position.js';
 import { chooseBotAction } from '../dist/bot.js';
@@ -319,7 +319,7 @@ test('training request counts early losses from the full saved history beyond th
 });
 
 test('experienced bot breaks a quiet drum streak even when the overall board never repeats', () => {
-  const config = WIDE_PLAYTEST_CONFIG;
+  const config = { ...PREVIOUS_WIDE_SUPPORT_CONFIG, size: 7, hexSideExtension: 1 };
   // The reported large-board position after two bot replies in the local replay.
   const positions = new Map();
   const rows = [
@@ -342,7 +342,7 @@ test('experienced bot breaks a quiet drum streak even when the overall board nev
     ids.forEach((id, column) => { if (id) positions.set('p' + id, { q: firstQ + column, r }); });
   }
   let state = {
-    pieces: createGame(config).pieces.filter(piece => positions.has(piece.id))
+    pieces: createGame(PREVIOUS_WIDE_SUPPORT_CONFIG).pieces.filter(piece => positions.has(piece.id))
       .map(piece => ({ ...piece, ...positions.get(piece.id) })),
     turn: 0, ply: 90, winner: null
   };

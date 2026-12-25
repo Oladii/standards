@@ -162,9 +162,14 @@ export const PREVIOUS_WIDE_SUPPORT_CONFIG = {
 };
 
 export const WIDE_PLAYTEST_CONFIG = {
-  ...PREVIOUS_WIDE_SUPPORT_CONFIG,
-  size: PREVIOUS_WIDE_SUPPORT_CONFIG.size + 1,
-  hexSideExtension: PREVIOUS_WIDE_SUPPORT_CONFIG.hexSideExtension - 1
+  ...CAVALRY_CONFIG,
+  size: 7,
+  hexSideExtension: 1,
+  nonStackingSupportAuras: true,
+  army: {
+    ...CAVALRY_CONFIG.army, shields: 5, archers: 3, rearArchers: 7,
+    riders: 4, heavy: 4, attackLamps: 2, scoutLamps: 2, horns: 2
+  }
 };
 
 export const PREVIOUS_WIDE_PLAYTEST_CONFIG = {
@@ -180,9 +185,10 @@ export const PREVIOUS_SMALL_PLAYTEST_CONFIG = {
 };
 
 export const SMALL_PLAYTEST_CONFIG = {
-  ...PREVIOUS_SMALL_PLAYTEST_CONFIG,
+  ...CAVALRY_CONFIG,
   hexSideExtension: 0,
-  boardPreset: 'small'
+  boardPreset: 'small',
+  army: { ...CAVALRY_CONFIG.army, shields: 1, rearArchers: 0, scoutLamps: 0, heavy: 0 }
 };
 
 // Preserve the previous local preset for historical migrations and regressions.

@@ -43,7 +43,7 @@ export function createUnitBattle(sceneKey) {
   const scenarios = {
     'unit-rider': {
       title: 'Конный лучник',
-      description: 'На среднем поле конница может пройти через одного врага за ход. На это уходят два шага. Клетка сразу за врагом по прямой должна быть свободна.',
+      description: 'Конница может пройти через одного врага за ход. На это уходят два шага. Клетка сразу за врагом по прямой должна быть свободна.',
       pieces: [piece('rider','rider',1,0,2), piece('guard','shield',0,0,1), piece('bow','archer',0,0,-3), piece('drum','attackLamp',0,-2,-1)],
       actions: [{id:'rider',to:{q:0,r:-1}}],
       copy: [
@@ -125,7 +125,7 @@ export function createUnitBattle(sceneKey) {
     },
     'unit-archer': {
       title: 'Лукарь, горн и командир',
-      description: 'Горн даёт боевым фигурам +1 к урону. На среднем поле командир сам не атакует, зато увеличивает дальность пеших и конных лучников на одну клетку.',
+      description: 'Горн даёт боевым фигурам +1 к урону. Командир сам не атакует, зато увеличивает дальность пеших и конных лучников на одну клетку.',
       pieces: [piece('commander','scoutLamp',1,-3,1), piece('archer','archer',1,0,2), piece('horn','horn',1,1,1), piece('enemy','archer',0,0,-2)],
       actions: [{id:'commander',to:{q:-1,r:1}}],
       copy: [

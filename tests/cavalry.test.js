@@ -61,10 +61,14 @@ test('medium board deploys 18 pieces per side in the centered formation', () => 
     assert(moved && target(destination.q,destination.r)(moved));
   }
   assert(![...analyze(state,rules).values()].some(i=>i.dead));
-  for(const [cfg,n] of [[SMALL_PLAYTEST_CONFIG,10],[WIDE_PLAYTEST_CONFIG,39]]){
+  for(const [cfg,riders,heavy] of [[SMALL_PLAYTEST_CONFIG,2,0],[WIDE_PLAYTEST_CONFIG,4,4]]){
     const game=createGame(cfg);
-    assert.equal(game.pieces.length,n*2);
-    assert(!game.pieces.some(isCavalry));
+    for (const team of [0,1]) {
+      const army = game.pieces.filter(p => p.team === team);
+      assert.equal(army.filter(p => p.type === 'rider').length, riders);
+      assert.equal(army.filter(p => p.type === 'heavy').length, heavy);
+      assert.equal(army.filter(isCavalry).length, riders + heavy);
+    }
   }
 });
 test('both riders spend two steps to cross one enemy, then can turn, with the same path for animation and AI', () => {

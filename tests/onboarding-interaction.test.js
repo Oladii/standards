@@ -70,10 +70,17 @@ test('guide opens as a separate screen and Back restores the game scroll positio
   assert.equal(ui.win.scrollY, 0);
   assert.deepEqual(ui.tabs().labels, ['Цель игры', 'Фигуры', 'Теория']);
   assert.match(ui.html('main'), /Учебный бой/);
+  const goal = ui.nodes['#onboarding-body'].innerHTML;
+  assert.match(goal, /На малом поле у каждой стороны по 3 щитоносца, 4 лукаря, 2 конных лучника, барабан, горн и знамя/);
+  assert.match(goal, /На среднем поле — 5 щитоносцев, 5 лукарей, 2 конных лучника, 2 тяжёлых всадника/);
+  assert.match(goal, /На большом поле — 11 щитоносцев, 13 лукарей, 4 конных лучника, 4 тяжёлых всадника, 2 барабана, 2 горна, 2 командира и знамя/);
+  assert.match(goal, /К боевым относятся щитоносцы, лукари, конные лучники и тяжёлая конница/);
   assert.doesNotMatch(ui.html('main'), /data-showcase-action="(?:undo|previous|next)"/);
   ui.tabs().change(2);
   const panel = ui.nodes['#onboarding-body'];
   assert.equal(panel.attrs['aria-label'], 'Теория');
+  assert.match(panel.innerHTML, /Характеристики фигур и правила аур одинаковы на всех полях/);
+  assert.match(panel.innerHTML, /На большом поле бонусы от двух барабанов, двух горнов или двух командиров не складываются/);
   assert.deepEqual([...panel.innerHTML.matchAll(/<h3>([^<]*)<\/h3>/g)].map(match => match[1]),
     ['Дебют', 'Атака', 'Прорыв конницы', 'Поддержка', 'Открытый фланг', 'Защита', 'Следи за флангами']);
   ui.nodes['#guide-back'].listeners.click();

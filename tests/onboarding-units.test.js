@@ -17,4 +17,7 @@ test('Figures renders the nine unit lessons in order without the old unit exampl
   let previous=-1;for(const title of titles){const index=html.indexOf(`>${title}</h3>`);assert.ok(index>previous);previous=index;}
   assert.doesNotMatch(html,/data-lesson-scene=|unit-horn|unit-scoutLamp|unit-defenseLamp|unit-attackLamp/);
   assert.match(html,/Справа — Стойкость/);
+  assert.match(html,/Конница может пройти через одного врага за ход/);
+  assert.match(html,/Командир сам не атакует/);
+  assert.doesNotMatch(html,/На среднем поле/);
 });
