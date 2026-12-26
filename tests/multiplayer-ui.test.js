@@ -46,7 +46,7 @@ function setup({ mobile = true } = {}) {
   vm.runInContext(source('function boardSizeForConfig(', 'function rememberStartChoice(') + declaration('point') + '\n' + declaration('currentSnapshot') + '\n' + declaration('humanCanMove') + '\n' + declaration('docGuideOpen') + '\n'
     + source('function cancelBattleIntro()', 'function cancelBot()')
     + source('function modeUnitTypes(', 'function unitReferenceMarkup(')
-    + source('function matchResult(', 'function renderUpdateNotice(') + source('function savedRoomReference()', '\nconst statFields ='), context);
+    + source('function matchResult(', 'function renderUpdateNotice(') + source('function rememberRoom(', '\nconst statFields ='), context);
   return { context, $, storage, calls, timers, location };
 }
 function snapshot(overrides = {}) {

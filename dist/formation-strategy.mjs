@@ -101,7 +101,7 @@ function buildRoute(state,config,runner) {
    if(!current&&e.stats.damage>0&&e.positions.some(p=>distance(p,placed,config)<=e.stats.range&&isRay(p,placed,config)))extra=Math.max(extra,e.stats.damage);
   }
   const direct=incoming/Math.max(1,stats.fortitude),projected=(incoming+extra)/Math.max(1,stats.fortitude);
-  const result={cost:1+2*direct+1.5*projected+(direct>=1?8:0),incoming,projectedIncoming:incoming+extra,fortitude:stats.fortitude};hazards.set(id,result);return result;
+  const result={cost:1+2*direct+1.5*projected+(direct>=1?8:0)};hazards.set(id,result);return result;
  }
  for(const cell of spots){const placed={...runner,q:cell.q,r:cell.r},s={...state,pieces:state.pieces.map(p=>p.id===runner.id?placed:p)};const edges=[];
   if(cell.r===edge(runner,config)){graph.set(key(cell),[{to:'goal',cost:0}]);continue;}
@@ -111,7 +111,7 @@ function buildRoute(state,config,runner) {
  const costs=new Map([['goal',0]]),next=new Map(),reverse=new Map();
  for(const [from,edges] of graph)for(const e of edges){if(!reverse.has(e.to))reverse.set(e.to,[]);reverse.get(e.to).push({from,cost:e.cost});}
  const pending=new Set(['goal']);while(pending.size){const current=[...pending].reduce((a,b)=>costs.get(a)<=costs.get(b)?a:b);pending.delete(current);for(const e of reverse.get(current)||[]){const value=costs.get(current)+e.cost;if(value<(costs.get(e.from)??Infinity)){costs.set(e.from,value);next.set(e.from,current);pending.add(e.from);}}}
- return {runnerId:runner.id,team:runner.team,costs,next,startCost:costs.get(key(runner))??Infinity,hazards};
+ return {next,startCost:costs.get(key(runner))??Infinity,hazards};
 }
 
 function strategyBonus(state,report,config,team,teams,shieldTeams,archerTeams) {
@@ -638,15 +638,19 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
     }
   };
   const adviceScores = new Map();
-  let best = null, bestScore = -Infinity;
-  for (const candidate of beam) {
-    const node = { ...candidate, pathKeys: [positionKey(candidate.outcome.state)] };
-    const bonus = adviceDiversity ? 0 : candidate.progress + candidate.immediate * .00001 + tieNoise(seed, state.ply, candidate.action);
-    const score = alphaBeta(node, searchDepth - 1, adviceDiversity && !advisor ? -Infinity : bestScore - (advisor ? 8 : 0) + candidate.penalty - bonus, Infinity, context) - candidate.penalty + bonus;
-    if (options.showcaseCandidates) showcaseCandidates.push({ action: candidate.action, score });
-    if (adviceDiversity && (!advisor || score > bestScore - 8)) adviceScores.set(candidate, score);
-    if (score > bestScore) { best = candidate; bestScore = score; }
-  }
+  const searchRoots = candidates => {
+    let best = null, bestScore = -Infinity;
+    for (const candidate of candidates) {
+      const node = { ...candidate, pathKeys: [positionKey(candidate.outcome.state)] };
+      const bonus = adviceDiversity ? 0 : candidate.progress + candidate.immediate * .00001 + tieNoise(seed, state.ply, candidate.action);
+      const score = alphaBeta(node, searchDepth - 1, adviceDiversity && !advisor ? -Infinity : bestScore - (advisor ? 8 : 0) + candidate.penalty - bonus, Infinity, context) - candidate.penalty + bonus;
+      if (options.showcaseCandidates) showcaseCandidates.push({ action: candidate.action, score });
+      if (adviceDiversity && (!advisor || score > bestScore - 8)) adviceScores.set(candidate, score);
+      if (score > bestScore) { best = candidate; bestScore = score; }
+    }
+    return { best, bestScore };
+  };
+  let { best, bestScore } = searchRoots(beam);
   if (PLAN === 'formation') {
     // Beam search ranks tactics, but it cannot certify that an omitted enemy
     // reply does not win immediately. Check the chosen move natively, then
@@ -663,15 +667,7 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
         // All certified alternatives enter deep search. Do not prune them by
         // root rank or a node budget, and do not retain a losing incumbent.
         stats.rootCandidates = new Set([...beam, ...safe]).size;
-        best = null; bestScore = -Infinity;
-        for (const candidate of safe) {
-          const node = { ...candidate, pathKeys: [positionKey(candidate.outcome.state)] };
-          const bonus = adviceDiversity ? 0 : candidate.progress + candidate.immediate * .00001 + tieNoise(seed, state.ply, candidate.action);
-          const score = alphaBeta(node, searchDepth - 1, adviceDiversity && !advisor ? -Infinity : bestScore - (advisor ? 8 : 0) + candidate.penalty - bonus, Infinity, context) - candidate.penalty + bonus;
-          if (options.showcaseCandidates) showcaseCandidates.push({ action: candidate.action, score });
-          if (adviceDiversity && (!advisor || score > bestScore - 8)) adviceScores.set(candidate, score);
-          if (score > bestScore) { best = candidate; bestScore = score; }
-        }
+        ({ best, bestScore } = searchRoots(safe));
         stats.defense.status = inspect(best).status;
         stats.defense.selectedSafeRank = ranked.indexOf(best) + 1;
         stats.defense.selectedOutsideOldBeam = !beam.includes(best);

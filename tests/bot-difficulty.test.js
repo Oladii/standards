@@ -31,10 +31,10 @@ function setup() {
     $: selector => nodes[selector], resetBotContext() {}, startBattleIntro() {}, openStartSettings() {}, renderStartSettings() {},
     archiveRecorder: { resume() {}, start() {} }, toast(message) { throw Error(message); }, readSnapshot: clone, readLastTurn: value => value,
     gameAudio: { playGameStart() {} },
-    recentBotHistory: () => [], botFailures: 0, botRunner: { run(value) { request = value; } },
+    botFailures: 0, botRunner: { run(value) { request = value; } },
     render() { context.save(); }, currentSnapshot: () => clone({ config: context.config, state: context.state, log: context.log, positionKind: context.positionKind, gameVersion: context.gameVersion }) });
   vm.runInContext(app.match(/^let botDifficulty = .*$/m)[0], context);
-  for (const name of ['cancelStartRefresh', 'dismissDialog', 'rememberStartChoice', 'readStartPreferences', 'boardSizeForConfig', 'currentStartPreferences', 'applyStartPreferences', 'save', 'archiveGameMetadata', 'readPreviousGame', 'resetNewGameDefaults', 'openNewGame', 'returnToGame', 'startBot', 'startingTeam', 'startGame']) vm.runInContext(declaration(name), context);
+  for (const name of ['cancelStartRefresh', 'dismissDialog', 'rememberStartChoice', 'readStartPreferences', 'boardSizeForConfig', 'currentStartPreferences', 'applyStartPreferences', 'save', 'archiveGameMetadata', 'readPreviousGame', 'resetNewGameDefaults', 'openNewGame', 'returnToGame', 'recentBotHistory', 'startBot', 'startingTeam', 'startGame']) vm.runInContext(declaration(name), context);
   for (const id of ['bot-difficulty', 'first-move', 'play-mode', 'human-side']) vm.runInContext(app.split('\n').find(line => line.startsWith(`$('#${id}').addEventListener`)), context);
   return { context, run: code => vm.runInContext(code, context), saved: () => saved, request: () => request,
     change: value => handler({ target: { value } }), changePreference: (id, value) => handlers.get(id)({ target: { value } }) };
@@ -304,6 +304,19 @@ test('closing setup without a previous match also cancels a pending release star
   assert.equal(ui.context.gamePhase, 'setup'); assert.equal(ui.context.previousGame, null);
 });
 
+test('worker receives the latest action per piece since the last rules change as serializable pairs', () => {
+  const ui = setup(), { state, config } = ui.context;
+  const entry = (ply, id) => ({ state: { ...state, ply }, config, action: { id, from: { q: ply, r: 0 }, to: { q: ply + 1, r: 0 } } });
+  const last = entry(3, 'p1');
+  ui.context.history = [{ ...entry(0, 'old'), config: { ...config, size: 9 } }, entry(1, 'p1'), entry(2, 'p2'), last];
+  state.ply = 4;
+  ui.run('startBot()');
+  const { previousStates, lastActions } = structuredClone(ui.request().options);
+  assert.deepEqual(previousStates.map(s => s.ply), [1, 2, 3, 4]);
+  assert.ok(Array.isArray(lastActions));
+  assert.deepEqual(lastActions, [['p1', last.action], ['p2', ui.context.history[2].action]]);
+});
+
 test('training request counts early losses from the full saved history beyond the recent search window', () => {
   const ui = setup();
   const initial = clone(ui.context.state);
@@ -313,6 +326,7 @@ test('training request counts early losses from the full saved history beyond th
   ui.context.history = JSON.parse(JSON.stringify(ui.context.history));
   ui.run('startBot()');
   assert.equal(ui.request().options.initialOwnCount, 13);
+  assert.equal(ui.request().options.previousStates.length, 41);
   ui.context.state = initial; ui.context.history = [];
   ui.run('startBot()');
   assert.equal(ui.request().options.initialOwnCount, 13);

@@ -5,7 +5,7 @@ import { renderTokenBody, ICON_PATHS, TOKEN_BODY_SIZE } from './token-presentati
 import { CAVALRY_CONFIG, DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, PREVIOUS_WIDE_SUPPORT_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_SMALL_PLAYTEST_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance, upgradeSelectedBalancePreset } from './rules.js';
 import { consumeNewGameRefresh, refreshNewGamePage, hasNewerGameVersion, needsNewGame, latestGameVersion } from './new-game-refresh.js';
 import { isCombatUnit, clone, key, cells, validateConfig, validateState, createGame, analyze, inspectCell, effective, reachable, movementArea, movementPath, shieldCanRetreat, archerHasEdgeBonus, move, pass, resolve } from './engine.js';
-import { BotRunner, DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, readBotDifficulty } from './bot-client.js';
+import { BotRunner, BOT_DIFFICULTIES, readBotDifficulty } from './bot-client.js';
 import { classifyPosition, prepareStartPosition } from './start-position.js';
 import { DEFAULT_START_CHOICES, resolveStartChoices } from './start-preferences.js';
 import { createMovementPlan, sampleMovement, MovementAnimator, CombatAnimator, DEATH_EFFECT_DURATION } from './move-animation.js';
@@ -146,12 +146,11 @@ function requestHint() {
   if (hint) { const retry = hint.failed; clearHint(); if (!retry) { render(); return; } }
   loadAdvisorAnimation();
   trackHint('hint_requested');
-  const positionKey = hintPositionKey(), recent = recentBotHistory(), lastActions = new Map();
-  for (const entry of recent) if (entry.action?.id) lastActions.set(entry.action.id, entry.action);
+  const positionKey = hintPositionKey();
   selected = null; hover = null; inspection = null;
   hint = { positionKey, pending: true };
   hintRunner.run({ state, config, options: { advisor: true, seed: crypto.getRandomValues(new Uint32Array(1))[0], adviceDiversity: true,
-    previousStates: [...recent.map(entry => entry.state), state], lastActions: [...lastActions] } }, result => {
+    ...recentBotHistory() } }, result => {
     if (hint?.positionKey !== positionKey || hintPositionKey() !== positionKey || !canRequestHint()) return;
     try { hint = { positionKey, ...explainHint(state, config, result?.action, hintVoice), action: result?.action }; trackHint('hint_shown'); }
     catch { hint = { positionKey, failed: true, title: 'Советник уснул — попробуй ещё раз', reasons: [] }; }
@@ -527,14 +526,16 @@ function reviewBattle(turn) {
   return deaths.length ? { forecast, deaths } : null;
 }
 function lastTurnFromHistory() { const entry = history.at(-1); return entry?.action ? readLastTurn({ before: entry, action: entry.action }) : null; }
-function recentBotHistory() {
+function recentBotHistory(rulesKey = JSON.stringify(config)) {
   const recent = []; let ply = state.ply;
   for (let index = history.length - 1; index >= 0 && recent.length < 40; index--) {
     const entry = history[index];
-    if (entry.state.ply !== ply - 1 || JSON.stringify(entry.config) !== JSON.stringify(config)) break;
+    if (entry.state.ply !== ply - 1 || JSON.stringify(entry.config) !== rulesKey) break;
     recent.unshift(entry); ply--;
   }
-  return recent;
+  const lastActions = new Map();
+  for (const entry of recent) if (entry.action?.id) lastActions.set(entry.action.id, entry.action);
+  return { previousStates: [...recent.map(entry => entry.state), state], lastActions: [...lastActions] };
 }
 function queueBot() {
   const canStart = () => ready && !globalThis.window?.gameStartup && !battleIntro && isBotTurn() && !movement && !combat && !currentDeaths.length
@@ -580,15 +581,14 @@ function startBot() {
     applyBotAction(fallbackBotAction());
     return;
   }
-  const requestedState = state, requestedConfig = config, recent = recentBotHistory(), lastActions = new Map();
+  const requestedState = state, requestedConfig = config;
   const rulesKey = JSON.stringify(config);
   const initialOwnCount = history.reduce((count, entry) => JSON.stringify(entry.config) === rulesKey
     ? Math.max(count, entry.state.pieces.filter(piece => piece.team === state.turn).length) : count,
   state.pieces.filter(piece => piece.team === state.turn).length);
-  for (const entry of recent) if (entry.action?.id) lastActions.set(entry.action.id, entry.action);
   const recovery = botFailures > 0;
   const difficulty = BOT_DIFFICULTIES[botDifficulty];
-  const options = { ...difficulty, depth: recovery ? 1 : difficulty.depth, seed: 17001, initialOwnCount, previousStates: [...recent.map(entry => entry.state), state], lastActions };
+  const options = { ...difficulty, depth: recovery ? 1 : difficulty.depth, seed: 17001, initialOwnCount, ...recentBotHistory(rulesKey) };
   const stillCurrent = () => state === requestedState && config === requestedConfig && isBotTurn() && !reviewingTurn;
   const retry = () => {
     if (!stillCurrent()) return;
@@ -1352,9 +1352,6 @@ $('#clear-board').addEventListener('click', () => { if (!editor) return; resetBo
 $('#resolve-position').addEventListener('click', () => { if (!editor) return; resetBotContext(); checkpoint(); const result = resolve(state, config); state = result.state; state.ply = 0; state.winner = null; delete state.drawState; delete state.drawReason; delete state.mutualDefeat; log.push({ text: 'Расчёт позиции без перемещения', detail: deathDetail(result.deaths) }); selected = null; render(result.deaths); if (result.deaths.length) gameAudio.play('remove'); toast(deathDetail(result.deaths)); });
 $('#pass-turn').addEventListener('click', () => { if (playMode === 'online' || !humanCanMove()) return; try { const result = pass(state, config), before = currentSnapshot(), action = { pass: true }; checkpoint(playMode === 'bot' ? 'human' : 'other', action); lastTurn = { before, action }; log.push({ text: `${TEAM_NAMES[state.turn]} · пропуск хода`, detail: deathDetail(result.deaths) }); state = result.state; recordGameAction('pass', { action, deaths: result.deaths, actor: 'human' }); selected = null; presentMove(before, action, result.deaths); } catch (e) { toast(e.message); } });
 
-function savedRoomReference() {
-  try { return JSON.parse(localStorage.getItem(ROOM_STORAGE)) || {}; } catch { return {}; }
-}
 function rememberRoom(roomId) {
   try { localStorage.setItem(ROOM_STORAGE, JSON.stringify({ roomId })); } catch { /* The session owns credential storage and reports failures. */ }
 }

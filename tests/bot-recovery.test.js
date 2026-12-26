@@ -27,7 +27,6 @@ function exerciseBot(replies, { blocked = false } = {}) {
     history: [], log: [], BOT_DIFFICULTIES, LABELS, TEAM_NAMES,
     reachable, move, pass, $: () => null, isBotTurn: () => context.state.turn === state.turn && context.state.winner === null,
     currentSnapshot: () => ({ state: context.state, config }),
-    recentBotHistory: () => [],
     readAction: value => value.pass === true ? { pass: true } : typeof value.id === 'string' && value.from && value.to ? value : null,
     checkpoint: () => {},
     positionText: () => '', deathDetail: () => '',
@@ -44,7 +43,7 @@ function exerciseBot(replies, { blocked = false } = {}) {
       }
     }
   });
-  vm.runInContext(app.slice(app.indexOf('function queueBot()'), app.indexOf('function point(')), context);
+  vm.runInContext(app.slice(app.indexOf('function recentBotHistory('), app.indexOf('function point(')), context);
   assert.equal(timers.length, 0);
   context.queueBot();
   context.queueBot();

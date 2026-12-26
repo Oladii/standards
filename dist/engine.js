@@ -554,8 +554,8 @@ function createDeployment(config, board) {
     // Center each northern rank on q = -r / 2. Leave the last rank free.
     const ranks = [
       Array(11).fill('shield'),
-      ['heavy', 'heavy', 'archer', 'archer', 'attackLamp', 'archer', 'archer', 'attackLamp', 'archer', 'archer', 'heavy', 'heavy'],
-      ['rider', 'rider', 'horn', 'archer', 'archer', 'archer', 'horn', 'rider', 'rider'],
+      ['rider', 'heavy', 'archer', 'archer', 'attackLamp', 'archer', 'archer', 'attackLamp', 'archer', 'archer', 'heavy', 'rider'],
+      ['rider', 'heavy', 'horn', 'archer', 'archer', 'archer', 'horn', 'heavy', 'rider'],
       ['scoutLamp', 'archer', 'archer', 'scoutLamp'],
       ['archer', 'defenseLamp', 'archer']
     ];

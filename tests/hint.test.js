@@ -75,8 +75,8 @@ function setup() {
   const context = vm.createContext({ playMode: 'local', battleIntro: null, state: { pieces: [], turn: 0, ply: 0, winner: null }, config: {}, crypto: { getRandomValues(value) { value[0] = 12345; return value; } }, selected: 'chosen', hover: {}, inspection: {}, trackHint() {}, hint: null, hintVoice: createHintVoice(), hintThinkingTimer: null, clearInterval() {},
     hintRunner: { cancel() { cancelled++; }, run(input, onResult, onError) { requests++; request = input; result = onResult; error = onError; } },
     BOT_DIFFICULTIES: { hard: { depth: 4 } }, editor: false, gamePhase: 'playing', reviewingTurn: false, isBotTurn: () => false, humanCanMove: () => true,
-    recentBotHistory: () => [], loadAdvisorAnimation() {}, render() {}, explainHint: () => ({ title: 'Ход', reasons: ['Причина'] }) });
-  for (const name of ['clearHint', 'hintPositionKey', 'canRequestHint', 'requestHint']) vm.runInContext(declaration(name), context);
+    history: [], loadAdvisorAnimation() {}, render() {}, explainHint: () => ({ title: 'Ход', reasons: ['Причина'] }) });
+  for (const name of ['clearHint', 'hintPositionKey', 'canRequestHint', 'recentBotHistory', 'requestHint']) vm.runInContext(declaration(name), context);
   return { context, get request() { return request; }, get requests() { return requests; }, get cancelled() { return cancelled; }, finish(value) { result(value); }, fail() { error(new Error('timeout')); } };
 }
 
@@ -86,6 +86,8 @@ test('hint uses the dedicated advisor with random choice and does not execute it
   assert.equal(fixture.request.options.depth, undefined);
   assert.equal(fixture.request.options.adviceDiversity, true);
   assert.equal(fixture.request.options.advisor, true);
+  assert.ok(Array.isArray(fixture.request.options.lastActions));
+  assert.equal(fixture.request.options.previousStates.at(-1), fixture.context.state);
   assert.equal(fixture.context.hint.pending, true);
   assert.equal(fixture.context.selected, null);
   assert.equal(fixture.context.hover, null);

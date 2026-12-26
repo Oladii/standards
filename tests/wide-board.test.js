@@ -95,7 +95,7 @@ test('the large cavalry armies deploy 39 pieces per side in the centered formati
   }
   assert.equal(config.nonStackingSupportAuras, true);
 
-  const ranks = ['··ЩЩЩЩЩЩЩЩЩЩЩ··', '·ТТЛЛБЛЛБЛЛТТ·', '··ВВГЛЛЛГВВ··', '····КЛЛК····', '····ЛЗЛ····', '··········'];
+  const ranks = ['··ЩЩЩЩЩЩЩЩЩЩЩ··', '·ВТЛЛБЛЛБЛЛТВ·', '··ВТГЛЛЛГТВ··', '····КЛЛК····', '····ЛЗЛ····', '··········'];
   const code = { shield: 'Щ', archer: 'Л', scoutLamp: 'К', defenseLamp: 'З', heavy: 'Т', rider: 'В', horn: 'Г', attackLamp: 'Б' };
   for (const team of [0, 1]) {
     const army = state.pieces.filter(piece => piece.team === team);
@@ -110,7 +110,7 @@ test('the large cavalry armies deploy 39 pieces per side in the centered formati
     const start = prepareStartPosition(state, config, team);
     assert.equal(start.turn, team);
     const actions = army.flatMap(piece => reachable(piece, start, config).map(to => ({ piece, to })));
-    assert.ok(actions.length > 0);
+    assert.equal(actions.length, 437);
     for (const type of ['rider', 'heavy']) assert.ok(actions.some(action => action.piece.type === type));
     for (const { piece, to } of actions) {
       const result = move(start, config, piece.id, to);
