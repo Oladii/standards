@@ -10,9 +10,9 @@ const piece = (type, q, r, team = 0) => ({ id: type + q + '_' + r, type, q, r, t
 const pos = (...pieces) => ({pieces, turn: 0, ply: 0, winner: null});
 const target = (q, r) => p => p.q === q && p.r === r;
 const flags = [piece('defenseLamp', 5, -5), piece('defenseLamp', -5, 5, 1)];
-const ranks = ['··ЩЩЩЩЩ··', '·ТЛБГЛТ·', '·ВЛЛЛВ·', '··КЗ··'];
+const ranks = ['··ЩЩЩЩЩ··', 'Т·ЛБГЛ·Т', 'В·ЛЛЛ·В', '··КЗ··'];
 const hexRadius = ({q, r}) => Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r));
-test('medium board is a radius-five hex with only the commander and banner on each rear edge', () => {
+test('medium board is a radius-five hex with both cavalry pairs on the perimeter', () => {
   const board = cells(rules);
   assert.equal(rules.size,5);
   assert.equal(board.length,91);
@@ -21,10 +21,10 @@ test('medium board is a radius-five hex with only the commander and banner on ea
   assert.equal(board.filter(cell=>hexRadius(cell)===5).length,30);
   const outer = createGame(rules).pieces.filter(p=>hexRadius(p)===5);
   for (const team of [0,1]) {
-    assert.deepEqual(outer.filter(p=>p.team===team).map(p=>p.type).sort(),['defenseLamp','scoutLamp']);
+    assert.deepEqual(outer.filter(p=>p.team===team).map(p=>p.type).sort(),['defenseLamp','heavy','heavy','rider','rider','scoutLamp']);
   }
 });
-test('medium board deploys 18 pieces per side in the centered formation', () => {
+test('medium board deploys 18 pieces per side with the cavalry on both flanks', () => {
   const state = createGame(validateConfig(rules));
   assert.equal(state.pieces.length,36);
   for (const team of [0,1]) {
@@ -44,10 +44,10 @@ test('medium board deploys 18 pieces per side in the centered formation', () => 
   }
   for(const p of state.pieces)assert(state.pieces.some(u=>u.team!==p.team&&u.q===-p.q&&u.r===-p.r&&u.type===p.type));
   assert.deepEqual(state.pieces.filter(isCavalry).map(({id,type,team,q,r,group})=>[id,type,team,q,r,group]),[
-    ['p25','rider',0,0,-4,1], ['p26','rider',1,0,4,1],
-    ['p27','rider',0,4,-4,2], ['p28','rider',1,-4,4,2],
-    ['p29','heavy',0,-1,-3,1], ['p30','heavy',1,1,3,1],
-    ['p31','heavy',0,4,-3,2], ['p32','heavy',1,-4,3,2]
+    ['p25','rider',0,-1,-4,1], ['p26','rider',1,1,4,1],
+    ['p27','rider',0,5,-4,2], ['p28','rider',1,-5,4,2],
+    ['p29','heavy',0,-2,-3,1], ['p30','heavy',1,2,3,1],
+    ['p31','heavy',0,5,-3,2], ['p32','heavy',1,-5,3,2]
   ]);
   assert.deepEqual(state.pieces.slice(32).map(({id,type,team})=>[id,type,team]),[
     ['p33','archer',0], ['p34','archer',1], ['p35','scoutLamp',0], ['p36','scoutLamp',1]
@@ -190,11 +190,11 @@ test('medium banner gives combat units one fortitude through radius two', () => 
     assert.deepEqual(row('shield',2),[6,7,7,7,6]);
     assert.deepEqual(row('archer',3),[5,6]);
     assert.deepEqual(row('archer',4),[4,4,4]);
-    assert.deepEqual(row('heavy',3),[5,5]);
-    assert.deepEqual(row('rider',4),[3,4]);
+    assert.deepEqual(row('heavy',3),[4,4]);
+    assert.deepEqual(row('rider',4),[3,3]);
   }
 });
-test('foot archers and both cavalry types receive the starting bonuses of their positions', () => {
+test('foot archers start with support while both cavalry pairs start outside all auras', () => {
   const state=createGame(rules);
   for (const team of [0,1]) {
     const stats = type => state.pieces.filter(p => p.team === team && p.type === type)
@@ -210,14 +210,11 @@ test('foot archers and both cavalry types receive the starting bonuses of their 
       { move: 3, damage: 3, range: 4 },
       { move: 3, damage: 3, range: 4 }
     ]);
-    assert.deepEqual(stats('rider'), [
-      { move: 4, damage: 3, range: 3 },
-      { move: 3, damage: 4, range: 2 }
-    ]);
-    assert.deepEqual(stats('heavy'), [
-      { move: 4, damage: 6, range: 1 },
-      { move: 3, damage: 7, range: 1 }
-    ]);
+    for (const p of state.pieces.filter(p => p.team === team && isCavalry(p))) {
+      const current = effective(p, state, rules);
+      assert.deepEqual(current.sources, []);
+      for (const key of ['move', 'damage', 'range', 'fortitude']) assert.equal(current[key], rules.stats[p.type][key]);
+    }
   }
 });
 test('a heavy falls to two ordinary arrows unless protected by a banner or shield', () => {

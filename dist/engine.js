@@ -542,10 +542,10 @@ function createDeployment(config, board) {
     addPair('horn', null, { q: 1, r: -3 });
     addPair('defenseLamp', null, { q: 2, r: -5 });
     addPair('attackLamp', null, { q: 2, r: -3 });
-    addPair('rider', 1, { q: 0, r: -4 });
-    addPair('rider', 2, { q: 4, r: -4 });
-    addPair('heavy', 1, { q: -1, r: -3 });
-    addPair('heavy', 2, { q: 4, r: -3 });
+    addPair('rider', 1, { q: -1, r: -4 });
+    addPair('rider', 2, { q: 5, r: -4 });
+    addPair('heavy', 1, { q: -2, r: -3 });
+    addPair('heavy', 2, { q: 5, r: -3 });
     addPair('archer', null, { q: 2, r: -4 });
     addPair('scoutLamp', null, { q: 3, r: -5 });
     return pieces;
