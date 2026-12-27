@@ -402,8 +402,7 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
     ...(options.showcaseCandidates ? { candidates: [...showcaseCandidates].sort((a, b) => b.score - a.score).slice(0, 8).map(entry => publicAction(entry.action)) } : {}) });
   if (state.winner !== null) return finish(null, 'finished');
   const team = state.turn;
-  // A preparation in a small ending needs its own follow-up after the
-  // opponent reply. The easy level keeps depth 2 on a full board.
+  // A preparation in a small ending needs its own follow-up after the reply.
   const searchDepth = depth === 2 && state.pieces.length <= 12 ? 3 : depth;
   stats.planningDepth = searchDepth;
   const movement = createSearchMovement(config);
@@ -656,6 +655,20 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
   const fewFighters = state.pieces.filter(p => p.team === team && isCombatUnit(p)).length <= 2;
   const firstDevelopment = mediumGame && banner && !danger && !fewFighters && state.ply === 0 && state.pieces.length > 18;
   const beam = eligible.slice(0, rootBeam);
+  if (firstDevelopment) {
+    // A shield needs the drum to keep moving, heavy cavalry needs cover for its charge.
+    const flag = state.pieces.find(p => p.team !== team && p.type === 'defenseLamp');
+    for (const candidate of eligible) {
+      const { action, outcome } = candidate;
+      if (!flag || (action.type !== 'shield' && action.type !== 'heavy') || candidate.terminal || outcome.deaths.length) continue;
+      const unit = outcome.report.get(action.id);
+      if (!unit.defenseBonus || (action.type === 'shield' && unit.move <= config.stats.shield.move)) continue;
+      const advance = distance(action.from, flag, config) - distance(action.to, flag, config);
+      if (advance <= 0) continue;
+      candidate.progress = 10 * Math.min(2, advance);
+      if (!beam.includes(candidate)) beam.push(candidate);
+    }
+  }
   // Every unit retains its best candidate. Ordinary shields also retain one
   // forward move, avoiding accidental exclusion of slow promotion plans.
   for (const piece of state.pieces.filter(p => p.team === team)) {
@@ -694,8 +707,24 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
   const varyOpening = banner && !danger && !fewFighters && state.ply < 6 && state.pieces.length > 18
     && (state.ply === 0 || history.some(p => p.ply === 0 && p.pieces.length === state.pieces.length));
   const probeTraps = banner && !training && (danger || fewFighters);
-  stats.rootCandidates = beam.length;
   const checkExchanges = experienced && banner && searchDepth === 2;
+  if (mediumGame && varyOpening && state.ply === 2) {
+    const start = history.find(p => p.ply === 0);
+    const opener = state.pieces.find(p => p.team === team
+      && start.pieces.some(old => old.id === p.id && (old.q !== p.q || old.r !== p.r)));
+    // A countercharge can remove their mobile reserve instead of trading for the first shield.
+    if (opener?.type === 'heavy') {
+      for (const candidate of eligible) {
+        const { action, outcome, terminal } = candidate;
+        if (terminal || action.id !== opener.id || outcome.deaths.length !== 2) continue;
+        if (!outcome.deaths.some(p => p.id === opener.id)
+          || !outcome.deaths.some(p => p.team !== team && p.type === 'heavy')) continue;
+        candidate.progress = 10 * PIECE_VALUES.heavy;
+        if (!beam.includes(candidate)) beam.push(candidate);
+      }
+    }
+  }
+  stats.rootCandidates = beam.length;
   const material = outcome => outcome.deaths.reduce((v, p) => v + (p.team === team ? -1 : 1) * PIECE_VALUES[p.type], 0);
   const context = {
     team,
@@ -782,7 +811,8 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
             || material(candidate.outcome) + material(reply) <= balance)) continue;
         }
         alternatives.push(candidate);
-        if (alternatives.length === rootBeam) break;
+        // In openings and after lulls the quiet defense can be outside the first eight.
+        if (alternatives.length === rootBeam && !(buildAttack && (stats.stalled || varyOpening) && !best.outcome.deaths.length)) break;
       }
       stats.exchange = { balance, alternatives: alternatives.length, replaced: false };
       if (alternatives.length) {

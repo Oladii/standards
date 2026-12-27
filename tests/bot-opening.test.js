@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chooseBotAction } from '../dist/bot.js';
-import { analyze, createGame, move, reachable } from '../dist/engine.js';
+import { analyze, createGame, distance, move, reachable } from '../dist/engine.js';
 import { CAVALRY_CONFIG as config, SMALL_PLAYTEST_CONFIG, WIDE_PLAYTEST_CONFIG } from '../dist/rules.js';
 
 const value = { shield: 6, archer: 3, rider: 4, heavy: 6, attackLamp: 6, horn: 6, defenseLamp: 5, scoutLamp: 4 };
@@ -48,7 +48,7 @@ for (const turn of [0, 1]) {
 
 test('the first move can develop either kind of cavalry, a shield or a commander without excluding the banner', () => {
   const state = createGame(config);
-  const types = [1, 2, 3, 5, 7, 2867271705].map(seed => {
+  const types = [17, 2, 3, 5, 7, 2867271705].map(seed => {
     const { action } = chooseBotAction(state, config, { depth: 2, seed, previousStates: [state] });
     return state.pieces.find(p => p.id === action.id).type;
   });
@@ -145,3 +145,88 @@ test('an intact early army defends its threatened banner and takes an immediate 
   assert.equal(attack.stats.openingDiversity, undefined);
   assert.equal(move(enemy, config, attack.action.id, attack.action.to).state.winner, enemy.turn);
 });
+
+for (const turn of [0, 1]) {
+  test(`opening shield keeps the drum and heavy cavalry advances between two shields for team ${turn}`, () => {
+    const start = { ...createGame(config), turn };
+    const flag = start.pieces.find(p => p.type === 'defenseLamp' && p.team !== turn);
+    const { stats } = chooseBotAction(start, config, { depth: 2, seed: 7, previousStates: [start] });
+    for (const type of ['shield', 'heavy']) {
+      const options = stats.openingDiversity.options.filter(o => start.pieces.some(p => p.id === o.action.id && p.type === type));
+      assert.equal(options.length, 1);
+      const { id, to } = options[0].action;
+      const unit = start.pieces.find(p => p.id === id);
+      const { report, deaths } = move(start, config, id, to);
+      const info = report.get(id);
+      assert.equal(deaths.length, 0);
+      assert.equal(distance(unit, flag, config) - distance(to, flag, config), type === 'heavy' ? 2 : 1);
+      assert.equal(start.pieces.filter(p => p.type === 'shield' && info.sources.includes(p.id)).length, 2);
+      if (type === 'shield') assert.equal(info.move, config.stats.shield.move + 1);
+    }
+  });
+
+  test(`an attacked opening shield keeps several safe continuations for team ${turn}`, () => {
+    const start = { ...createGame(config), turn }, sign = turn ? -1 : 1;
+    const shield = start.pieces.find(p => p.team === turn && p.type === 'shield' && p.q === sign);
+    const rider = start.pieces.find(p => p.team !== turn && p.type === 'rider' && p.q === sign);
+    const to = { q: 2 * sign, r: -sign }, reply = { q: 2 * sign, r: sign };
+    const after = move(start, config, shield.id, to).state;
+    const { state, report } = move(after, config, rider.id, reply);
+    assert.ok(report.get(shield.id).attackers.some(a => a.id === rider.id));
+    const lastActions = [[shield, to], [rider, reply]].map(([p, dest]) => [p.id, { id: p.id, from: { q: p.q, r: p.r }, to: dest }]);
+    const options = { depth: 2, previousStates: [start, after, state], lastActions };
+    const replies = new Set();
+    for (const seed of [17001, 17]) {
+      const { action, stats } = chooseBotAction(state, config, { ...options, seed });
+      assert.equal(stats.maxDepth, 2);
+      assert.equal(stats.defense.status, 'safe-one-reply');
+      assert.ok(stats.openingDiversity.candidates > 1);
+      replies.add(action.id);
+    }
+    assert.equal(replies.size, 2);
+  });
+}
+
+test('the opening reply checks beyond eight alternatives before allowing a double capture', () => {
+  const start = createGame(config);
+  const state = move(start, config, 'p31', { q: 2, r: -1 }).state;
+  const { action, stats } = chooseBotAction(state, config, { depth: 2, seed: 17001, previousStates: [start, state] });
+  assert.equal(stats.exchange.balance, -6);
+  assert.ok(stats.exchange.alternatives > 8);
+  assert.equal(stats.exchange.replaced, true);
+  assert.equal(stats.exchange.after, 0);
+  assert.equal(stats.defense.status, 'safe-one-reply');
+  const next = move(state, config, action.id, action.to);
+  const balance = deaths => deaths.reduce((n, p) => n + value[p.type] * (p.team === state.turn ? -1 : 1), 0);
+  for (const enemy of next.state.pieces.filter(p => p.team !== state.turn)) {
+    for (const to of reachable(enemy, next.state, config)) {
+      const reply = move(next.state, config, enemy.id, to);
+      assert.ok(balance(next.deaths) + balance(reply.deaths) >= 0);
+    }
+  }
+});
+
+for (const turn of [0, 1]) {
+  test(`opening cavalry can bypass a shield for an equal trade with enemy cavalry for team ${turn}`, () => {
+    const start = { ...createGame(config), turn }, sign = turn ? -1 : 1;
+    const heavy = start.pieces.find(p => p.type === 'heavy' && p.team === turn && p.q === -2 * sign);
+    const shield = start.pieces.find(p => p.type === 'shield' && p.team !== turn && p.q === -3 * sign);
+    const to = { q: -sign, r: -sign }, reply = { q: -sign, r: sign };
+    const after = move(start, config, heavy.id, to).state;
+    const state = move(after, config, shield.id, reply).state;
+    const lastActions = [[heavy, to], [shield, reply]].map(([p, dest]) => [p.id, { id: p.id, from: { q: p.q, r: p.r }, to: dest }]);
+    const options = { depth: 2, seed: 17001, previousStates: [start, after, state], lastActions };
+    const { action, stats } = chooseBotAction(state, config, options);
+    assert.equal(stats.maxDepth, 2);
+    assert.equal(stats.defense.status, 'safe-one-reply');
+    assert.equal(action.id, heavy.id);
+    const trade = move(state, config, action.id, action.to);
+    assert.equal(trade.state.winner, null);
+    assert.deepEqual(trade.deaths.map(p => p.type), ['heavy', 'heavy']);
+    assert.deepEqual(trade.deaths.map(p => p.team).sort(), [0, 1]);
+    const late = chooseBotAction({ ...state, ply: 6 }, config, { depth: 2, seed: 17001, lastActions });
+    assert.equal(late.stats.openingDiversity, undefined);
+    const ordinary = move(state, config, late.action.id, late.action.to);
+    assert.deepEqual(ordinary.deaths.map(p => p.type).sort(), ['heavy', 'shield']);
+  });
+}

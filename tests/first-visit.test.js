@@ -201,6 +201,29 @@ test('advantage follows the displayed history, not the live game or a partial co
   assert.ok(parseFloat(meter.style['--red-share']) < 50);
   ui.read('state.winner = 1');
   ui.render();
+  assert.equal(meter.hidden, false);
+  assert.equal(meter.style['--red-share'], '100%');
+  assert.equal(score.textContent, '—');
+});
+
+test('the advantage bar keeps both rows at the result and restores the score in review', () => {
+  const ui = boot();
+  const meter = ui.nodes.get('#advantage'), score = ui.nodes.get('#advantage-score');
+  for (const [winner, share] of [[0, '0%'], [1, '100%'], ['draw', '50%']]) {
+    ui.read(`state.winner = ${JSON.stringify(winner)}; reviewTurn = null; reviewingTurn = false`);
+    ui.render();
+    assert.equal(meter.hidden, false);
+    assert.equal(meter.style['--red-share'], share);
+    assert.equal(score.textContent, '—');
+    ui.read('reviewTurn = { before: currentSnapshot() }; reviewTurn.before.state.winner = null; reviewingTurn = true');
+    ui.render();
+    assert.equal(meter.hidden, false);
+    assert.equal(meter.style['--red-share'], '50%');
+    assert.equal(meter.dataset.leader, 'even');
+    assert.equal(score.textContent, '0.00');
+  }
+  ui.read('editor = true');
+  ui.render();
   assert.equal(meter.hidden, true);
 });
 

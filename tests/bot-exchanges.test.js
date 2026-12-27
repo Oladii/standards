@@ -158,3 +158,20 @@ test('medium pressure joins a second attacker after twelve quiet actions and sto
   assert.equal(next.state.pieces.length, state.pieces.length - 2);
   assert.equal(next.stats.stalled, undefined);
 });
+
+// M091-10, the attack ranking pushes the safe archer retreat out of the first eight alternatives.
+test('a quiet medium attack still checks the retreat that saves a whole archer', () => {
+  const line = [
+    [21, 0, -4], [14, 0, 1], [13, -1, -1], [26, 2, 1], [9, 2, 0], [12, 1, 1],
+    [7, 1, 0], [22, 0, 3], [15, 0, -1], [10, -1, 0], [5, -1, -1], [16, 0, 1],
+    [35, 1, -4], [16, 1, 1], [17, 0, -1], [28, -3, 1], [25, -3, -1], [30, 1, 3],
+    [33, -1, -3], [32, -3, 4], [23, 2, -5], [32, -1, 4], [27, 2, -4], [36, -4, 4],
+    [27, -2, -1], [36, -4, 5], [21, -2, -2], [36, -3, 4], [31, 2, -3],
+  ];
+  const { state, action, stats } = position(medium, 0, line, 536748585);
+  assert.equal(stats.stalled, true);
+  assert.equal(worstBalance(state, { id: 'p34', to: { q: -4, r: 3 } }), -3);
+  assert.equal(worstBalance(state, action), 0);
+  assert.equal(stats.exchange.replaced, true);
+  assert.equal(stats.defense.status, 'safe-one-reply');
+});

@@ -1024,12 +1024,25 @@ function renderStartSettings() {
 }
 function renderAdvantage(position) {
   const meter = $('#advantage');
-  if (gamePhase !== 'playing' || editor || position.winner !== null) {
+  if (gamePhase !== 'playing' || editor) {
     meter.hidden = true;
     return;
   }
   // Keep the last settled score while pieces move or disappear in groups.
   if (movement || roomMovePreview || combat && combat.phase !== 'review') return;
+  meter.hidden = false;
+  const value = $('#advantage-score');
+  if (position.winner !== null) {
+    // Keep both rows in the layout. Finished games have no numeric evaluation.
+    const red = position.winner === 1, blue = position.winner === 0;
+    const result = red ? 'Победа красных' : blue ? 'Победа синих' : 'Без победителя';
+    delete meter.dataset.leader;
+    meter.setAttribute('aria-label', result);
+    meter.title = result;
+    value.textContent = '—';
+    meter.style.setProperty('--red-share', red ? '100%' : blue ? '0%' : '50%');
+    return;
+  }
   const score = positionAdvantage(position, config, report);
   const leader = score > 0 ? 'red' : score < 0 ? 'blue' : 'even';
   if (meter.dataset.leader !== leader) {
@@ -1039,13 +1052,12 @@ function renderAdvantage(position) {
   const viewerTeam = playMode === 'bot' ? humanTeam : playMode === 'online' ? roomView?.selfSeat : null;
   // Spectators and players sharing a screen see the score from Red's perspective.
   const relative = viewerTeam === 0 ? -score : score;
-  const value = $('#advantage-score'), label = (relative > 0 ? '+' : '') + (relative / 100).toFixed(2);
+  const label = (relative > 0 ? '+' : '') + (relative / 100).toFixed(2);
   meter.title = (viewerTeam == null ? 'Плюс означает перевес красных, минус — синих.' : 'Плюс означает ваш перевес, минус — перевес соперника.') + ' 1.00 — базовая ценность одного лукаря.';
   if (value.textContent !== label) value.textContent = label;
   // Compress large leads on the bar only. The number always shows the full score.
   const redShare = 50 + 50 * score / (200 + Math.abs(score));
   meter.style.setProperty('--red-share', `${redShare}%`);
-  meter.hidden = false;
 }
 function render(deaths = [], restoredIds) {
   boardDrag?.cancel();
