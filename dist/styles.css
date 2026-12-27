@@ -1038,17 +1038,14 @@ body:not(.mobile-game) .arena:has(>.board-wrap:not([hidden]))>.board-wrap{grid-r
 body:not(.mobile-game) .arena:has(>.board-wrap:not([hidden]))>.board-footer{height:56px}
 body:not(.mobile-game) .arena>.board-wrap{--board-side-margin:12px;--board-top-padding:8px;min-height:0;margin:0 var(--board-side-margin);padding:var(--board-top-padding) 0 0;flex:1}
 #advantage{
-  display:grid;gap:4px;text-align:center;color:var(--ink);
-  margin:0 4px;font-size:13px;line-height:20px;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:help
+  display:grid;gap:4px;text-align:center;color:var(--muted);
+  margin:0 4px;font-size:12px;line-height:16px;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:help
 }
-#advantage-score{grid-row:1;font-weight:650}
-#advantage[data-leader="red"] #advantage-score{color:#a03933}
-#advantage[data-leader="blue"] #advantage-score{color:var(--blue)}
-.advantage-bar{position:relative;height:8px;background:#527fae;border-radius:8px;overflow:hidden}
+#advantage-score{grid-row:1;font-weight:550}
+.advantage-bar{position:relative;justify-self:center;width:min(60%,240px);height:4px;background:#527fae;border-radius:4px;overflow:hidden;opacity:.8}
 .advantage-bar::before{content:"";display:block;width:var(--red-share);height:100%;background:#b44d44}
 .advantage-bar::after{content:"";position:absolute;inset:0 auto 0 calc(50% - 1px);width:2px;background:var(--surface)}
 @media(prefers-reduced-motion:no-preference){.advantage-bar::before{transition:width .25s ease-out}}
-@container (width < 460px){#advantage{font-size:12px}}
 body:not(.mobile-game) .arena>.board-footer{--footer-inset:4px;flex-shrink:0;margin:0 var(--footer-inset);padding:12px 0 3px}
 body:not(.mobile-game).online-room .arena>#advantage[hidden]+.board-footer{border-top:0;padding-top:0}
 /* Keep the SVG bounds stable for cursor-anchored zoom and clip the paint at the frame. */
@@ -1311,7 +1308,7 @@ body:not(.mobile-game) .selection-panel .allied-bonus-list span{color:var(--mute
 body:not(.mobile-game) .selection-panel .allied-bonus-list strong::before{content:"";width:16px;height:16px;flex:0 0 16px;background:var(--inspector-secondary);mask:var(--reference-icon) center/contain no-repeat}
 
 @media(min-width:701px){
-  body:not(.mobile-game) #onboarding-progress{position:absolute;inset:45px 22% auto}
+  body:not(.mobile-game) #onboarding-progress{position:absolute;inset:45px 0 auto;width:fit-content;margin-inline:auto}
 }
 @media(max-width:700px){
   body:not(.mobile-game) .guide-toolbar{margin-bottom:12px}

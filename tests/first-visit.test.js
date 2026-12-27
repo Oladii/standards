@@ -142,17 +142,45 @@ for (const [roll, turn] of [[0.1, 0], [0.9, 1]]) {
   });
 }
 
+test('advantage shows decimal units from the player’s side regardless of whose turn it is', () => {
+  const ui = boot();
+  const meter = ui.nodes.get('#advantage'), score = ui.nodes.get('#advantage-score');
+  ui.read('positionAdvantage = () => 108; humanTeam = 1');
+  ui.render();
+  assert.equal(score.textContent, '+1.08');
+  const share = meter.style['--red-share'];
+  ui.read('humanTeam = 0');
+  ui.render();
+  assert.equal(score.textContent, '-1.08');
+  ui.read('state.turn = 1 - state.turn');
+  ui.render();
+  assert.equal(score.textContent, '-1.08');
+  assert.equal(meter.style['--red-share'], share);
+  ui.read('playMode = "local"');
+  ui.render();
+  assert.equal(score.textContent, '+1.08');
+  ui.read('positionAdvantage = () => -5; playMode = "online"; roomView = { selfSeat: null }');
+  ui.render();
+  assert.equal(score.textContent, '-0.05');
+  ui.read('roomView.selfSeat = 0');
+  ui.render();
+  assert.equal(score.textContent, '+0.05');
+  ui.read('roomView.selfSeat = 1');
+  ui.render();
+  assert.equal(score.textContent, '-0.05');
+});
+
 test('advantage follows the displayed history, not the live game or a partial combat frame', () => {
   const ui = boot({ roll: .9 });
   const meter = ui.nodes.get('#advantage'), score = ui.nodes.get('#advantage-score');
   assert.equal(meter.hidden, false);
   assert.equal(meter.dataset.leader, 'even');
-  assert.equal(score.textContent, '0');
+  assert.equal(score.textContent, '0.00');
   assert.equal(meter.style['--red-share'], '50%');
   ui.read('const start = currentSnapshot(); state.pieces.splice(state.pieces.findIndex(p => p.type === "archer" && p.team === 0), 1);');
   ui.render();
   const lead = score.textContent;
-  assert.match(lead, /^\+\d+$/);
+  assert.match(lead, /^\+\d+\.\d{2}$/);
   assert.equal(meter.dataset.leader, 'red');
   assert.ok(parseFloat(meter.style['--red-share']) > 50);
   ui.read('reviewingTurn = true; reviewTurn = { before: start }; combat = { phase: "deaths", activeDeaths: [] };');
@@ -160,11 +188,11 @@ test('advantage follows the displayed history, not the live game or a partial co
   assert.equal(score.textContent, lead);
   ui.read('combat = null');
   ui.render();
-  assert.equal(score.textContent, '0');
+  assert.equal(score.textContent, '0.00');
   assert.equal(meter.dataset.leader, 'even');
   ui.read('reviewingTurn = false; reviewTurn = null; playMode = "online"; roomView = { selfSeat: 0 };');
   ui.render();
-  assert.equal(score.textContent, lead);
+  assert.equal(score.textContent, lead.replace('+', '-'));
   assert.ok(parseFloat(meter.style['--red-share']) > 50);
   ui.read('state.pieces = state.pieces.map(p => ({ ...p, team: 1 - p.team, q: -p.q, r: -p.r }));');
   ui.render();

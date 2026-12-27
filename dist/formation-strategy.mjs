@@ -1,5 +1,5 @@
 import { oneReplySafety } from './defensive-selection.mjs';
-import { analyze, isCombatUnit, cells, effective, attacks, isRay, distance, isLethalDamage, createSearchMovement, pass, reachable, shieldCanRetreat, archerHasEdgeBonus, validateConfig, validateState } from './engine.js';
+import { analyze, isCombatUnit, isCavalry, cells, effective, attacks, isRay, distance, isLethalDamage, createSearchMovement, pass, reachable, shieldCanRetreat, archerHasEdgeBonus, validateConfig, validateState } from './engine.js';
 // Advice and games with mutual defeat must reject a double loss.
 export function advisorReplySafety(position, team, legalActions, simulate) {
   if (position.winner === team) return { safe: true, status: 'own-win', replies: 0 };
@@ -280,6 +280,19 @@ function evaluate(state, report, config, team, repeated) {
   return scores[team] - scores[1 - team] + coordinationPressure(teams[1 - team], report) - coordinationPressure(teams[team], report) + strategyBonus(state, report, config, team, teams, shields, archers) - strategyBonus(state, report, config, 1 - team, teams, shields, archers);
 }
 
+// Count distinct targets and active fighters, not repeated hits on a single unit.
+function attackCoverage(state, report, team) {
+  const sources = new Set();
+  let targets = 0;
+  for (const piece of state.pieces) {
+    if (piece.team === team) continue;
+    const { attackers } = report.get(piece.id);
+    if (attackers.length) targets++;
+    for (const hit of attackers) sources.add(hit.id);
+  }
+  return targets + sources.size;
+}
+
 function coordinationPressure(targets, report) {
   let first = 0, second = 0;
   for (const piece of targets) {
@@ -455,11 +468,14 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
     }
   }
   const wideGame = experienced && config.hexSideExtension > 0 && config.victoryCondition === 'flag-or-combat';
+  const mediumGame = experienced && config.geometry === 'hex' && config.size === 5 && config.boardPreset !== 'small'
+    && !config.hexSideExtension && config.victoryCondition === 'flag-or-combat';
   // Once half of a wide deployment is gone, six quiet turns per side
   // are enough to detect another lull. Full armies still get 40 plies.
   const depleted = wideGame && Number.isInteger(options.initialOwnCount) && state.pieces.length <= options.initialOwnCount;
-  const quietWindow = depleted ? 12 : 40;
-  const quietStart = (training || wideGame) && history.find(p => p.ply === state.ply - quietWindow);
+  const buildAttack = mediumGame && state.pieces.length > 12;
+  const quietWindow = depleted || buildAttack ? 12 : 40;
+  const quietStart = (training || wideGame || buildAttack) && history.find(p => p.ply === state.ply - quietWindow);
   const stalled = Boolean(quietStart && quietStart.pieces.length === state.pieces.length);
   const tempo = action => {
     if (!stalled || action.pass) return 0;
@@ -622,15 +638,23 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
     }
   }
   const danger = banner && (bannerExposed || threatened || recentLoss);
-  if (wideGame && stalled && banner && !danger) {
-    // Reuse the quiet-game incentive only when the banner needs no defense.
+  if ((wideGame || buildAttack) && stalled && banner && !danger) {
+    const coverage = buildAttack && attackCoverage(state, analyze(state, config), team);
     for (const candidate of eligible) {
-      candidate.progress = tempo(candidate.action);
+      const { action, outcome } = candidate;
+      if (buildAttack && (outcome.deaths.length || candidate.terminal)) continue;
+      // A second target or another fighter matters more than a one-cell approach.
+      const extra = buildAttack ? attackCoverage(state, outcome.report, team) - coverage : 0;
+      candidate.progress = buildAttack
+        ? tempo(action) / 4 + 16 * Math.max(0, Math.min(2, extra))
+        : tempo(action);
       candidate.rank += candidate.progress;
     }
     eligible.sort((a, b) => b.rank - a.rank);
     stats.stalled = true;
   }
+  const fewFighters = state.pieces.filter(p => p.team === team && isCombatUnit(p)).length <= 2;
+  const firstDevelopment = mediumGame && banner && !danger && !fewFighters && state.ply === 0 && state.pieces.length > 18;
   const beam = eligible.slice(0, rootBeam);
   // Every unit retains its best candidate. Ordinary shields also retain one
   // forward move, avoiding accidental exclusion of slow promotion plans.
@@ -638,6 +662,13 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
     if (!beam.some(n => n.action.id === piece.id)) {
       const candidate = eligible.find(n => n.action.id === piece.id);
       if (candidate) beam.push(candidate);
+    }
+    // Include full advances from either flank before scoring the opening.
+    if (firstDevelopment && isCavalry(piece)) {
+      for (const n of eligible) {
+        if (n.action.id !== piece.id || beam.includes(n)) continue;
+        if ((n.action.to.r - piece.r) * (team === 0 ? 1 : -1) >= config.stats[piece.type].move) beam.push(n);
+      }
     }
     if ((piece.type === 'shield' && !shieldCanRetreat(piece, config)) || piece.type === 'archer') {
       const forward = eligible.find(n => n.action.id === piece.id && (n.action.to.r - piece.r) * (piece.team === 0 ? 1 : -1) > 0);
@@ -660,7 +691,6 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
   }
   // Only vary quiet openings with intact armies. Never randomize an ending
   // loaded as a custom setup or a response to a concrete threat.
-  const fewFighters = state.pieces.filter(p => p.team === team && isCombatUnit(p)).length <= 2;
   const varyOpening = banner && !danger && !fewFighters && state.ply < 6 && state.pieces.length > 18
     && (state.ply === 0 || history.some(p => p.ply === 0 && p.pieces.length === state.pieces.length));
   const probeTraps = banner && !training && (danger || fewFighters);
@@ -691,14 +721,16 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
       return children;
     }
   };
-  const shortlistScores = new Map(), maxGap = 8;
+  const shortlistScores = new Map(), maxGap = firstDevelopment ? 32 : 8;
   const searchRoots = candidates => {
     let best = null, bestScore = -Infinity;
     for (const candidate of candidates) {
       const node = { ...candidate, root: candidate, pathKeys: [positionKey(candidate.outcome.state)] };
       const bonus = adviceDiversity ? 0 : candidate.progress + candidate.immediate * .00001 + tieNoise(seed, state.ply, candidate.action);
       const threshold = adviceDiversity && !advisor ? -Infinity : bestScore - (advisor || varyOpening ? maxGap : 0);
-      const score = alphaBeta(node, searchDepth - 1, threshold + candidate.penalty - bonus, Infinity, context) - candidate.penalty + bonus;
+      const searched = alphaBeta(node, searchDepth - 1, threshold + candidate.penalty - bonus, Infinity, context) - candidate.penalty + bonus;
+      // The reply search can reveal an exposed unit. Never pay an attack bonus for that move.
+      const score = buildAttack && candidate.exchange ? searched - Math.max(0, candidate.progress) : searched;
       if (probeTraps) candidate.orderScore = score;
       if (options.showcaseCandidates) showcaseCandidates.push({ action: candidate.action, score });
       if ((adviceDiversity || varyOpening) && score > threshold) shortlistScores.set(candidate, score);
@@ -816,16 +848,22 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
       stats.defense.checked = checked.size;
     }
     if (adviceDiversity || varyOpening && !stats.exchange?.replaced && !best.terminal && !best.outcome.deaths.length) {
-      // Eight points is a small positional difference: the cheapest unit costs 300.
+      // Beyond the usual four, allow one safe start per missing combat type and the commander.
+      // Even at the wider first-move margin, losing an archer (300) is out of range.
       // Only exact full-window root scores can enter this comparison.
       const pool = [];
       if (Math.abs(bestScore) < 1e6 && stats.defense.status !== 'no-safe-root') {
         for (const [candidate, score] of [...shortlistScores].sort((a, b) => b[1] - a[1])) {
           if (score > bestScore + 1e-8 || bestScore - score > maxGap) continue;
           if (varyOpening && (candidate.terminal || candidate.outcome.deaths.length)) continue;
+          if (firstDevelopment && candidate.exchange) continue;
+          if (pool.length >= 4) {
+            const type = candidate.action.type;
+            if (!(isCombatUnit(candidate.action) || type === 'scoutLamp') || pool.some(item => item.candidate.action.type === type)) continue;
+          }
           if (!inspect(candidate).safe) continue;
           pool.push({ candidate, score });
-          if (pool.length === 4) break;
+          if (pool.length === (firstDevelopment ? 8 : 4)) break;
         }
       }
       if (!pool.length) pool.push({ candidate: best, score: bestScore });
@@ -837,12 +875,23 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
       // All choices already passed the same safety and score checks.
       const target = varyOpening && !training && depth === 2 && pool.length > 1
         && state.pieces.find(p => p.team !== team && p.type === 'defenseLamp');
+      const advancedArcher = target && mediumGame && previous && state.pieces.find(p => p.type === 'archer' && p.team !== team
+        && previous.pieces.some(old => old.id === p.id && (p.r - old.r) * (p.team === 0 ? 1 : -1) > 0));
       let total = 0;
       for (const item of pool) {
         const { action } = item.candidate;
         const advance = target && isCombatUnit(action)
           ? distance(action.from, target, config) - distance(action.to, target, config) : 0;
-        total += 1 + Math.max(0, advance);
+        // Reward a commander only if its aura opens a new shot on the advancing archer.
+        const { outcome, exchange } = item.candidate;
+        const newShot = advancedArcher && action.type === 'scoutLamp' && !exchange
+          && outcome.report.get(advancedArcher.id).attackers.some(hit => {
+            if (hit.type !== 'archer' || !outcome.report.get(hit.id).sources.includes(action.id)) return false;
+            const shooter = state.pieces.find(p => p.id === hit.id);
+            return distance(shooter, advancedArcher, config) > effective(shooter, state, config).range;
+          });
+        const weight = firstDevelopment ? Number(advance > 0) : Math.max(0, advance);
+        total += 1 + weight + (newShot ? 4 : 0);
         item.until = total;
       }
       const draw = random / 4294967296 * total;

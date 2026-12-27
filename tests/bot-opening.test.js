@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { chooseBotAction } from '../dist/bot.js';
-import { createGame, move, reachable } from '../dist/engine.js';
-import { CAVALRY_CONFIG as config } from '../dist/rules.js';
+import { analyze, createGame, move, reachable } from '../dist/engine.js';
+import { CAVALRY_CONFIG as config, SMALL_PLAYTEST_CONFIG, WIDE_PLAYTEST_CONFIG } from '../dist/rules.js';
+
+const value = { shield: 6, archer: 3, rider: 4, heavy: 6, attackLamp: 6, horn: 6, defenseLamp: 5, scoutLamp: 4 };
 
 for (const turn of [0, 1]) {
   test(`opening choices are close, safe and reproducible for team ${turn}`, () => {
@@ -15,8 +17,8 @@ for (const turn of [0, 1]) {
       assert.equal(stats.adviceDiversity, undefined);
       assert.equal(stats.expansion, undefined);
       assert.equal(stats.maxDepth, 2);
-      assert.equal(info.maxGap, 8);
-      assert.ok(info.candidates > 1 && info.candidates <= 4);
+      assert.equal(info.maxGap, 32);
+      assert.equal(info.candidates, 8);
       assert.equal(info.selectedScore, stats.score);
       assert.ok(info.options.some(entry => JSON.stringify(entry.action) === JSON.stringify(action)));
       choices.add(JSON.stringify(action));
@@ -30,8 +32,11 @@ for (const turn of [0, 1]) {
         assert.equal(next.deaths.length, 0);
         for (const enemy of next.state.pieces.filter(p => p.team !== turn)) {
           for (const to of reachable(enemy, next.state, config)) {
-            const reply = move(next.state, config, enemy.id, to).state;
-            assert.ok(reply.winner === null || reply.winner === turn);
+            const reply = move(next.state, config, enemy.id, to);
+            assert.ok(reply.state.winner === null || reply.state.winner === turn);
+            // The opponent can sacrifice a heavier unit in the same combat.
+            const balance = reply.deaths.reduce((v, p) => v + (p.team === turn ? -1 : 1) * value[p.type], 0);
+            assert.ok(balance >= 0);
           }
         }
       }
@@ -41,17 +46,44 @@ for (const turn of [0, 1]) {
   });
 }
 
-test('development is more likely without excluding a quiet banner move', () => {
+test('the first move can develop either kind of cavalry, a shield or a commander without excluding the banner', () => {
   const state = createGame(config);
-  const play = seed => chooseBotAction(state, config, { depth: 2, seed, previousStates: [state] });
-  const a = play(3), b = play(8);
-  // Three archer moves advance by three cells each. The banner retains one
-  // chance in thirteen. Both draws chose the banner with uniform weights.
-  for (const result of [a, b]) {
-    assert.deepEqual(result.stats.openingDiversity.options.map(x => x.action.id), ['p13', 'p13', 'p21', 'p33']);
+  const types = [1, 2, 3, 5, 7, 2867271705].map(seed => {
+    const { action } = chooseBotAction(state, config, { depth: 2, seed, previousStates: [state] });
+    return state.pieces.find(p => p.id === action.id).type;
+  });
+  assert.deepEqual(types, ['defenseLamp', 'archer', 'rider', 'scoutLamp', 'shield', 'heavy']);
+});
+
+test('the wider first move stays specific to the experienced medium bot', () => {
+  for (const board of [SMALL_PLAYTEST_CONFIG, WIDE_PLAYTEST_CONFIG]) {
+    const state = createGame(board);
+    const { stats } = chooseBotAction(state, board, { depth: 2, seed: 1, previousStates: [state] });
+    assert.equal(stats.openingDiversity.maxGap, 8);
+    assert.ok(stats.openingDiversity.candidates <= 4);
   }
-  assert.deepEqual(a.action, { id: 'p13', to: { q: 0, r: -1 } });
-  assert.deepEqual(b.action, { id: 'p21', to: { q: 0, r: -4 } });
+});
+
+test('a commander can open a new shot on the advanced archer without forcing that reply', () => {
+  for (const team of [0, 1]) for (const file of [1, 2]) {
+    const start = createGame(config), sign = team ? -1 : 1;
+    start.turn = team;
+    const archer = start.pieces.find(p => p.q === file * sign && p.r === -4 * sign);
+    const state = move(start, config, archer.id, { q: 0, r: -sign }).state;
+    const play = seed => chooseBotAction(state, config, { depth: 2, seed, previousStates: [start, state] });
+    const { action, stats } = play(2);
+    assert.equal(stats.openingDiversity.maxGap, 8);
+    assert.equal(stats.openingDiversity.candidates, 2);
+    assert.equal(state.pieces.find(p => p.id === action.id).type, 'scoutLamp');
+    const before = analyze(state, config), after = move(state, config, action.id, action.to).report;
+    assert.equal(before.get(archer.id).incoming, 0);
+    const [shot] = after.get(archer.id).attackers;
+    assert.equal(shot.type, 'archer');
+    assert.equal(after.get(shot.id).range, before.get(shot.id).range + 1);
+    assert.ok(after.get(shot.id).sources.includes(action.id));
+    const other = play(1).action;
+    assert.equal(state.pieces.find(p => p.id === other.id).type, 'archer');
+  }
 });
 
 test('opening variation stops after a casualty or the first six plies', () => {

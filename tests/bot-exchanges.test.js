@@ -133,3 +133,28 @@ test('depleted armies on the wide board react after twelve quiet plies, then res
   assert.equal(contact.state.pieces.length, remaining.length - 2);
   assert.equal(contact.stats.stalled, undefined);
 });
+
+// M002-10, a second front opens after the first losses.
+test('medium pressure joins a second attacker after twelve quiet actions and stops at the next loss', () => {
+  const line = [
+    [27, 2, -1], [14, 1, 1], [17, 0, -1], [10, -1, 1], [5, -1, -1], [10, 1, -1],
+    [13, 0, -1], [22, -1, 4], [9, 1, -2], [30, 1, 3], [25, -2, -1], [28, -4, 4],
+    [21, 1, -4], [30, 0, 4], [29, -1, -3], [30, -2, 5], [15, 3, -2], [30, 1, 3], [35, 3, -3],
+  ];
+  const play = n => position(medium, 0, line.slice(0, n), n % 2 ? 2867271705 : 583053054);
+  assert.equal(play(17).stats.stalled, undefined);
+  assert.equal(play(18).stats.stalled, true);
+  const { action, state, stats } = play(19);
+  assert.equal(stats.stalled, true);
+  assert.equal(stats.defense.status, 'safe-one-reply');
+  assert.deepEqual(action, { id: 'p28', to: { q: -3, r: 1 } });
+  const result = move(state, medium, action.id, action.to);
+  const targets = state.pieces.filter(p => p.team !== state.turn && result.report.get(p.id).incoming);
+  assert.equal(targets.length, 2);
+  assert.equal(new Set(targets.flatMap(p => result.report.get(p.id).attackers.map(a => a.id))).size, 2);
+  assert.ok(worstBalance(state, action) >= 0);
+  line.push([28, -3, 1], [25, -4, 1]);
+  const next = play(21);
+  assert.equal(next.state.pieces.length, state.pieces.length - 2);
+  assert.equal(next.stats.stalled, undefined);
+});
