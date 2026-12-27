@@ -17,7 +17,7 @@ function declaration(name) {
   const prefix = app.slice(start - 6, start) === 'async ' ? start - 6 : start;
   return app.slice(prefix, app.slice(start, lineEnd).endsWith('}') ? lineEnd : app.indexOf('\n}', lineEnd) + 2);
 }
-function setup() {
+function setup(storage = new Map(), randomSeed = 12345) {
   let saved, request, handler;
   const handlers = new Map();
   const nodes = { '#start-dialog': { close() {} } };
@@ -27,14 +27,19 @@ function setup() {
     playMode: 'bot', humanTeam: 1, firstMove: 'south', history: [], log: [], lastTurn: null, previousGame: null, positionKind: 'default',
     STORAGE: 'test', BALANCE_REVISION: 5, PRESET_REVISION: 1, START_PREFS_REVISION: 1, CURRENT_GAME_VERSION: '0.1.20', gameVersion: '0.1.19',
     DEFAULT_CONFIG, START_GAME_CONFIG: DEFAULT_CONFIG, upgradeSelectedBalancePreset, validateConfig, validateState, prepareStartPosition, startPreferences: null, refreshingNewGame: false, startRefreshController: null, AbortController, movement: null, combat: null,
-    localStorage: { setItem(key, value) { saved = JSON.parse(value); } },
+    localStorage: {
+      getItem(key) { return storage.get(key) ?? null; },
+      setItem(key, value) { storage.set(key, value); if (key === 'test') saved = JSON.parse(value); }
+    },
+    crypto: { getRandomValues(values) { values[0] = randomSeed++; return values; } },
     $: selector => nodes[selector], resetBotContext() {}, startBattleIntro() {}, openStartSettings() {}, renderStartSettings() {},
     archiveRecorder: { resume() {}, start() {} }, toast(message) { throw Error(message); }, readSnapshot: clone, readLastTurn: value => value,
     gameAudio: { playGameStart() {} },
     botFailures: 0, botRunner: { run(value) { request = value; } },
     render() { context.save(); }, currentSnapshot: () => clone({ config: context.config, state: context.state, log: context.log, positionKind: context.positionKind, gameVersion: context.gameVersion }) });
   vm.runInContext(app.match(/^let botDifficulty = .*$/m)[0], context);
-  for (const name of ['cancelStartRefresh', 'dismissDialog', 'rememberStartChoice', 'readStartPreferences', 'boardSizeForConfig', 'currentStartPreferences', 'applyStartPreferences', 'save', 'archiveGameMetadata', 'readPreviousGame', 'resetNewGameDefaults', 'openNewGame', 'returnToGame', 'recentBotHistory', 'startBot', 'startingTeam', 'startGame']) vm.runInContext(declaration(name), context);
+  vm.runInContext(app.match(/^let botSeed = .*$/m)[0], context);
+  for (const name of ['cancelStartRefresh', 'dismissDialog', 'rememberStartChoice', 'readStartPreferences', 'boardSizeForConfig', 'currentStartPreferences', 'applyStartPreferences', 'save', 'archiveGameMetadata', 'readPreviousGame', 'resetNewGameDefaults', 'openNewGame', 'returnToGame', 'recentBotHistory', 'newBotSeed', 'localBotSeed', 'startBot', 'startingTeam', 'startGame']) vm.runInContext(declaration(name), context);
   for (const id of ['bot-difficulty', 'first-move', 'play-mode', 'human-side']) vm.runInContext(app.split('\n').find(line => line.startsWith(`$('#${id}').addEventListener`)), context);
   return { context, run: code => vm.runInContext(code, context), saved: () => saved, request: () => request,
     change: value => handler({ target: { value } }), changePreference: (id, value) => handlers.get(id)({ target: { value } }) };
@@ -315,6 +320,47 @@ test('worker receives the latest action per piece since the last rules change as
   assert.deepEqual(previousStates.map(s => s.ply), [1, 2, 3, 4]);
   assert.ok(Array.isArray(lastActions));
   assert.deepEqual(lastActions, [['p1', last.action], ['p2', ui.context.history[2].action]]);
+});
+
+test('local bot opening seed remains stable through requests, recovery, undo and canceled setup but changes for a new game', async () => {
+  const ui = setup();
+  ui.run('startBot()');
+  const seed = ui.request().options.seed;
+  ui.context.botFailures = 1;
+  ui.run('startBot()');
+  assert.equal(ui.request().options.seed, seed);
+  assert.equal(ui.request().options.depth, 2);
+  ui.context.botFailures = 0;
+  const state = clone(ui.context.state);
+  ui.context.state.ply = 1;
+  ui.run('startBot()'); assert.equal(ui.request().options.seed, seed);
+  ui.context.state = state; // Undo restores a snapshot of the earlier position.
+  ui.run('startBot()'); assert.equal(ui.request().options.seed, seed);
+  await ui.run('openNewGame()');
+  ui.run('returnToGame(); startBot()'); assert.equal(ui.request().options.seed, seed);
+  await ui.run('openNewGame()');
+  ui.run('startGame(); startBot()');
+  assert.notEqual(ui.request().options.seed, seed);
+});
+
+test('local bot opening seed survives reload, including a canceled new-game dialog, independently of the archive', async () => {
+  const storage = new Map();
+  const ui = setup(storage); ui.run('startBot()');
+  const seed = ui.request().options.seed;
+  await ui.run('openNewGame()');
+  const reloaded = setup(storage, 99999);
+  reloaded.context.gamePhase = 'setup';
+  reloaded.context.previousGame = ui.saved().previousGame;
+  reloaded.run('returnToGame(); startBot()');
+  assert.equal(reloaded.request().options.seed, seed);
+});
+
+test('local bot opening seed is reused in memory when browser storage is blocked', () => {
+  const ui = setup();
+  ui.context.localStorage.getItem = ui.context.localStorage.setItem = () => { throw Error('storage blocked'); };
+  ui.run('startBot()');
+  const seed = ui.request().options.seed;
+  ui.run('startBot()'); assert.equal(ui.request().options.seed, seed);
 });
 
 test('training request counts early losses from the full saved history beyond the recent search window', () => {

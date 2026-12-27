@@ -4,6 +4,7 @@ import { createStrategyPolicy } from './formation-strategy.mjs';
 const formationPolicy = createStrategyPolicy('formation');
 export const chooseBotAction = formationPolicy.chooseBotAction;
 export const botPositionKey = formationPolicy.botPositionKey;
+export const positionAdvantage = formationPolicy.positionAdvantage;
 
 // Separate advice budget; ordinary opponent policies and their search stay unchanged.
 export function chooseAdvisorAction(state, config, options = {}) {

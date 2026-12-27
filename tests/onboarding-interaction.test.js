@@ -71,9 +71,10 @@ test('guide opens as a separate screen and Back restores the game scroll positio
   assert.deepEqual(ui.tabs().labels, ['Цель игры', 'Фигуры', 'Теория']);
   assert.match(ui.html('main'), /Учебный бой/);
   const goal = ui.nodes['#onboarding-body'].innerHTML;
-  assert.match(goal, /На малом поле у каждой стороны по 3 щитоносца, 4 лукаря, 2 конных лучника, барабан, горн и знамя/);
-  assert.match(goal, /На среднем поле — 5 щитоносцев, 5 лукарей, 2 конных лучника, 2 тяжёлых всадника/);
-  assert.match(goal, /На большом поле — 11 щитоносцев, 13 лукарей, 4 конных лучника, 4 тяжёлых всадника, 2 барабана, 2 горна, 2 командира и знамя/);
+  assert.doesNotMatch(goal, /Состав армии/);
+  assert.doesNotMatch(goal, /На малом поле у каждой стороны/);
+  assert.doesNotMatch(goal, /На среднем поле — 5 щитоносцев/);
+  assert.doesNotMatch(goal, /На большом поле — 11 щитоносцев/);
   assert.match(goal, /К боевым относятся щитоносцы, лукари, конные лучники и тяжёлая конница/);
   assert.doesNotMatch(ui.html('main'), /data-showcase-action="(?:undo|previous|next)"/);
   ui.tabs().change(2);

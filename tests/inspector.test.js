@@ -93,7 +93,10 @@ test('the reference uses the design order and separates veteran power from ally 
   context.config = SMALL_PLAYTEST_CONFIG;
   assert.deepEqual(referenceTypes(context.unitReferenceMarkup()), ['shield', 'archer', 'rider', 'attackLamp', 'defenseLamp', 'horn']);
   context.config = WIDE_PLAYTEST_CONFIG;
-  assert.deepEqual(referenceTypes(context.unitReferenceMarkup()), ['shield', 'archer', 'rider', 'heavy', 'scoutLamp', 'attackLamp', 'defenseLamp', 'horn']);
+  const wide = context.unitReferenceMarkup();
+  assert.deepEqual(referenceTypes(wide), ['shield', 'archer', 'rider', 'heavy', 'scoutLamp', 'attackLamp', 'defenseLamp', 'horn']);
+  assert.match(wide, /как пеший[^<]+далеко<\/td>/i);
+  assert.match(wide, /Таран вражеского строя[^<]+врагов<\/td>/);
   context.config = { ...DEFAULT_CONFIG, army: { ...DEFAULT_CONFIG.army, groups: 0, centralShields: 0, rearShields: 1, rearArchers: 1, scoutLamps: 0, attackLamps: 0, horns: 0 } };
   assert.deepEqual(referenceTypes(context.unitReferenceMarkup()), ['shield', 'archer', 'defenseLamp']);
   context.config = structuredClone(PREVIOUS_FORMATION_CONFIG);

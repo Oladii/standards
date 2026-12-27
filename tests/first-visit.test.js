@@ -7,6 +7,7 @@ import vm from 'node:vm';
 import { DEFAULT_CONFIG, CAVALRY_CONFIG, WIDE_PLAYTEST_CONFIG, PREVIOUS_WIDE_SUPPORT_CONFIG, SMALL_PLAYTEST_CONFIG, PREVIOUS_SMALL_PLAYTEST_CONFIG, PREVIOUS_WIDE_PLAYTEST_CONFIG, PREVIOUS_LOCAL_CONFIG, TYPES, LABELS, TEAM_NAMES, BALANCE_REVISION, updateSavedBalance } from '../dist/rules.js';
 import { clone, cells, createGame, validateConfig, validateState, analyze, reachable, shieldCanRetreat, inspectCell } from '../dist/engine.js';
 import { DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, readBotDifficulty } from '../dist/bot-client.js';
+import { positionAdvantage } from '../dist/bot.js';
 import { classifyPosition, prepareStartPosition } from '../dist/start-position.js';
 
 const app = fs.readFileSync(new URL('../dist/app.js', import.meta.url), 'utf8');
@@ -23,7 +24,7 @@ function declaration(name) {
 }
 const initialDeclarations = [
   'const START_GAME_CONFIG =', 'let config =', 'let gameVersion =', 'let firstMove =', 'let gamePhase =',
-  'let botDifficulty =', 'let startPreferences =', 'let playMode =', 'let hint =',
+  'let botDifficulty =', 'let botSeed =', 'let startPreferences =', 'let playMode =', 'let hint =',
   'let selected =', 'let report =', 'const STORAGE =', 'const PRESET_REVISION =',
   'const START_PREFS_REVISION =', 'let presetUpdated =', 'let refreshingNewGame =',
   'let currentDeaths =', 'let movement =', 'let reviewTurn =', 'let roomSession =',
@@ -37,7 +38,7 @@ const functions = [
   'startingTeam', 'visibleState', 'isBotTurn', 'humanCanMove', 'clearHint', 'docGuideOpen',
   'cancelBot', 'cancelMovement', 'cancelBattleIntro', 'startBattleIntro', 'resetBotContext', 'lastTurnFromHistory',
   'hasPreviousReview', 'canStepReview', 'localReviewTurn', 'setFooterDisabled', 'positionText', 'archiveGameMetadata', 'queueBot', 'renderStartSettings', 'render', 'startGame',
-  'resetNewGameDefaults', 'cancelStartRefresh', 'returnToGame'
+  'resetNewGameDefaults', 'cancelStartRefresh', 'returnToGame', 'newBotSeed', 'renderAdvantage'
 ].map(declaration).join('\n');
 
 // Keep real startup, persistence, rendering and bot scheduling together. Only
@@ -49,7 +50,7 @@ function boot({ raw = null, roll = 0.1, storageError = false, fresh = false, hre
   const node = selector => {
     if (selector === 'dialog[open]') return null;
     if (!nodes.has(selector)) nodes.set(selector, {
-      hidden: true, dataset: {}, setAttribute() {}, classList: { toggle() {} },
+      hidden: true, dataset: {}, style: { setProperty(name, value) { this[name] = value; } }, setAttribute() {}, classList: { toggle() {} },
       close() { if (selector === '#start-dialog') closed++; }
     });
     return nodes.get(selector);
@@ -62,7 +63,8 @@ function boot({ raw = null, roll = 0.1, storageError = false, fresh = false, hre
     DEFAULT_BOT_DIFFICULTY, BOT_DIFFICULTIES, readBotDifficulty, classifyPosition, prepareStartPosition,
     URL, location: { href }, CURRENT_GAME_VERSION: version, archiveIsSite: false, $: node, window: {},
     document: { body: { classList: { contains: name => bodyClasses.has(name) } }, querySelectorAll: () => [] }, matchMedia: () => ({ matches: true }),
-    Math: { random() { rolls++; return roll; }, floor: Math.floor },
+    Math: { random() { rolls++; return roll; }, floor: Math.floor, abs: Math.abs },
+    crypto: { getRandomValues(values) { values[0] = 12345; return values; } },
     localStorage: {
       getItem() { if (storageError) throw new Error('Storage unavailable'); return raw; },
       setItem(key, value) { writes.push({ key, saved: JSON.parse(value), ready: vm.runInContext('ready', context) }); }
@@ -74,7 +76,7 @@ function boot({ raw = null, roll = 0.1, storageError = false, fresh = false, hre
     clearTimeout: noop, clearInterval: noop,
     setTimeout(callback, delay) { timers.push({ callback, delay, ready: vm.runInContext('ready', context) }); return timers.length; },
     toast(message) { messages.push(message); }, renderHint: noop, renderUpdateNotice: noop,
-    renderOnlineRoom: noop, renderScoreboard: noop, boardMarkup: noop, paintAuras: noop, highlightSources: noop, renderGameResult: noop,
+    renderOnlineRoom: noop, renderScoreboard: noop, positionAdvantage, boardMarkup: noop, paintAuras: noop, highlightSources: noop, renderGameResult: noop,
     unitReferenceMarkup: () => '', icon: () => '', plural: (value, forms) => forms[0]
   });
   vm.runInContext(initialDeclarations + '\n' + storageSource + '\n' + functions + '\n' + bootSource, context);
@@ -139,6 +141,40 @@ for (const [roll, turn] of [[0.1, 0], [0.9, 1]]) {
     assert.equal(reload.timers.length, turn === 0 ? 1 : 0);
   });
 }
+
+test('advantage follows the displayed history, not the live game or a partial combat frame', () => {
+  const ui = boot({ roll: .9 });
+  const meter = ui.nodes.get('#advantage'), score = ui.nodes.get('#advantage-score');
+  assert.equal(meter.hidden, false);
+  assert.equal(meter.dataset.leader, 'even');
+  assert.equal(score.textContent, '0');
+  assert.equal(meter.style['--red-share'], '50%');
+  ui.read('const start = currentSnapshot(); state.pieces.splice(state.pieces.findIndex(p => p.type === "archer" && p.team === 0), 1);');
+  ui.render();
+  const lead = score.textContent;
+  assert.match(lead, /^\+\d+$/);
+  assert.equal(meter.dataset.leader, 'red');
+  assert.ok(parseFloat(meter.style['--red-share']) > 50);
+  ui.read('reviewingTurn = true; reviewTurn = { before: start }; combat = { phase: "deaths", activeDeaths: [] };');
+  ui.render();
+  assert.equal(score.textContent, lead);
+  ui.read('combat = null');
+  ui.render();
+  assert.equal(score.textContent, '0');
+  assert.equal(meter.dataset.leader, 'even');
+  ui.read('reviewingTurn = false; reviewTurn = null; playMode = "online"; roomView = { selfSeat: 0 };');
+  ui.render();
+  assert.equal(score.textContent, lead);
+  assert.ok(parseFloat(meter.style['--red-share']) > 50);
+  ui.read('state.pieces = state.pieces.map(p => ({ ...p, team: 1 - p.team, q: -p.q, r: -p.r }));');
+  ui.render();
+  assert.equal(meter.dataset.leader, 'blue');
+  assert.equal(score.textContent, lead);
+  assert.ok(parseFloat(meter.style['--red-share']) < 50);
+  ui.read('state.winner = 1');
+  ui.render();
+  assert.equal(meter.hidden, true);
+});
 
 test('opening the guide during the initial countdown silences the battle cue', () => {
   const ui = boot();

@@ -1,6 +1,6 @@
 import { oneReplySafety } from './defensive-selection.mjs';
 import { analyze, isCombatUnit, cells, effective, attacks, isRay, distance, isLethalDamage, createSearchMovement, pass, reachable, shieldCanRetreat, archerHasEdgeBonus, validateConfig, validateState } from './engine.js';
-// Advice treats simultaneous defeat as a loss; the opponent safety policy stays frozen.
+// Advice and games with mutual defeat must reject a double loss.
 export function advisorReplySafety(position, team, legalActions, simulate) {
   if (position.winner === team) return { safe: true, status: 'own-win', replies: 0 };
   if (position.winner === 'draw') return { safe: Boolean(position.drawReason) && !position.mutualDefeat, status: 'draw', replies: 0 };
@@ -349,7 +349,7 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
   const training = forgiving && PLAN === 'formation';
   const wideTraining = training && (config.hexSideExtension ?? 0) > 0;
   const choiceSeed = options.seed ?? 17001;
-  // Randomness chooses from the shortlist; it never changes the search or its beam.
+  // Advice uses the same search for every seed and varies only its final choice.
   const depth = options.depth ?? 4, seed = adviceDiversity ? 17001 : choiceSeed;
   if (!Number.isInteger(depth) || depth < 2 || depth > (advisor ? 6 : 4)) throw new Error('Недопустимая глубина поиска.');
   if (!Number.isFinite(choiceSeed)) throw new Error('Неверное начальное значение бота.');
@@ -433,13 +433,13 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
   if (!actions.length) return finish(null, 'no-legal-moves');
   // The UI supplies the current board and up to forty consecutive earlier plies.
   // A capture by either side immediately ends this quiet stretch.
-  const quietWindow = 40;
   const history = Array.isArray(options.previousStates) ? options.previousStates : [];
   // The opponent can keep changing the overall position while we shuffle support.
   // Look for three of our own quiet support moves in the consecutive history.
   const quietSupportLimit = 3;
   let supportTurns = 0;
-  if (PLAN === 'formation' && depth === 2 && !forgiving && !adviceDiversity) {
+  const experienced = PLAN === 'formation' && depth === 2 && !forgiving && !adviceDiversity;
+  if (experienced) {
     let next = state;
     for (let index = history.length - 1; index >= 0 && supportTurns < quietSupportLimit; index--) {
       const previous = history[index];
@@ -454,7 +454,12 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
       next = previous;
     }
   }
-  const quietStart = training && history.find(p => p.ply === state.ply - quietWindow);
+  const wideGame = experienced && config.hexSideExtension > 0 && config.victoryCondition === 'flag-or-combat';
+  // Once half of a wide deployment is gone, six quiet turns per side
+  // are enough to detect another lull. Full armies still get 40 plies.
+  const depleted = wideGame && Number.isInteger(options.initialOwnCount) && state.pieces.length <= options.initialOwnCount;
+  const quietWindow = depleted ? 12 : 40;
+  const quietStart = (training || wideGame) && history.find(p => p.ply === state.ply - quietWindow);
   const stalled = Boolean(quietStart && quietStart.pieces.length === state.pieces.length);
   const tempo = action => {
     if (!stalled || action.pass) return 0;
@@ -483,8 +488,9 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
     const penalty = repetitions * 18 + (reverse ? 8 : 0) + supportPenalty;
     const repeated = !config.drawRules && repetitions >= 2;
     const immediate = evaluateFor(outcome.state, outcome.evaluationReport, config, team, repeated);
-    const progress = tempo(action);
-    return { action, outcome, penalty, progress, immediate, terminal: outcome.state.winner !== null || repeated,
+    const progress = training ? tempo(action) : 0;
+    return { action, outcome, penalty, progress, immediate, bannerReturn: reverse && action.type === 'defenseLamp',
+      terminal: outcome.state.winner !== null || repeated,
       rank: immediate - penalty + progress + tieNoise(seed, state.ply, action) };
   }).sort((a, b) => b.rank - a.rank);
   // A certificate checks every legal enemy reply and an actual winning
@@ -543,27 +549,38 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
     stats.finishingNodes = stats.nodes - startNodes;
   }
   const checked = new Map();
+  const replySafety = advisor || config.drawRules?.outcome === 'mutual-defeat' ? advisorReplySafety : oneReplySafety;
   const inspect = candidate => {
     if (!checked.has(candidate)) {
-      checked.set(candidate, (advisor || config.drawRules?.outcome === 'mutual-defeat' ? advisorReplySafety : oneReplySafety)(candidate.outcome.state, team, legalActions, simulate));
+      checked.set(candidate, replySafety(candidate.outcome.state, team, legalActions, simulate));
     }
     return checked.get(candidate);
   };
   let eligible = ranked;
   let preparedCaptures, closing = false;
-  if (training) {
+  const banner = PLAN === 'formation' && !adviceDiversity && config.victoryCondition === 'flag-or-combat'
+    && state.pieces.find(p => p.team === team && p.type === 'defenseLamp');
+  const previous = banner && history.findLast(p => p.ply === state.ply - 1 && p.turn !== team);
+  const recentLoss = Boolean(previous && previous.pieces.some(p => p.team === team && !state.pieces.some(q => q.id === p.id)));
+  let threatened = false, bannerExposed = false;
+  const prepared = new Map();
+  if (training || banner) {
+    // Let the enemy move first on the current board. Actual combat resolves
+    // blockers, simultaneous attacks, auras and non-lethal pressure on the flag.
     const original = { ...state, turn: 1 - team };
-    const count = side => state.pieces.filter(p => p.team === side).length;
-    const figureLead = count(team) - count(1 - team);
-    const prepared = new Map();
-    let threatened = false;
     for (const attack of legalActions(original)) {
       const outcome = simulate(original, attack);
       if (outcome.state.winner === 1 - team) threatened = true;
-      if (!attack.pass && outcome.deaths.length === 1 && outcome.deaths[0].team === team) {
+      if (banner && outcome.report.get(banner.id).incoming > 0) bannerExposed = true;
+      if (!training && (threatened || bannerExposed)) break;
+      if (training && !attack.pass && outcome.deaths.length === 1 && outcome.deaths[0].team === team) {
         prepared.set(actionKey(attack), outcome.deaths[0].id);
       }
     }
+  }
+  if (training) {
+    const count = side => state.pieces.filter(p => p.team === side).length;
+    const figureLead = count(team) - count(1 - team);
     preparedCaptures = {
       matches: (action, victim) => prepared.get(actionKey(action)) === victim.id,
       targets: new Set(prepared.values()).size
@@ -604,6 +621,16 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
       if (defended.length) eligible = defended;
     }
   }
+  const danger = banner && (bannerExposed || threatened || recentLoss);
+  if (wideGame && stalled && banner && !danger) {
+    // Reuse the quiet-game incentive only when the banner needs no defense.
+    for (const candidate of eligible) {
+      candidate.progress = tempo(candidate.action);
+      candidate.rank += candidate.progress;
+    }
+    eligible.sort((a, b) => b.rank - a.rank);
+    stats.stalled = true;
+  }
   const beam = eligible.slice(0, rootBeam);
   // Every unit retains its best candidate. Ordinary shields also retain one
   // forward move, avoiding accidental exclusion of slow promotion plans.
@@ -621,31 +648,60 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
     const candidate = eligible.find(n => n.action.id === plan.id && n.action.to.q === plan.next?.q && n.action.to.r === plan.next?.r);
     if (candidate && !beam.includes(candidate)) beam.push(candidate);
   }
+  if (danger) {
+    // Append, never displace a unit's ordinary move or waive its penalties.
+    const originalWidth = beam.length;
+    const back = eligible.find(n => n.bannerReturn);
+    const addReturn = Boolean(back && !beam.includes(back) && inspect(back).safe);
+    if (addReturn) beam.push(back);
+    const extra = eligible.filter(n => !n.bannerReturn && !beam.includes(n)).slice(0, 4);
+    beam.push(...extra);
+    stats.expansion = { recentLoss, bannerExposed, originalWidth, addReturn, extra: extra.length };
+  }
+  // Only vary quiet openings with intact armies. Never randomize an ending
+  // loaded as a custom setup or a response to a concrete threat.
+  const fewFighters = state.pieces.filter(p => p.team === team && isCombatUnit(p)).length <= 2;
+  const varyOpening = banner && !danger && !fewFighters && state.ply < 6 && state.pieces.length > 18
+    && (state.ply === 0 || history.some(p => p.ply === 0 && p.pieces.length === state.pieces.length));
+  const probeTraps = banner && !training && (danger || fewFighters);
   stats.rootCandidates = beam.length;
+  const checkExchanges = experienced && banner && searchDepth === 2;
+  const material = outcome => outcome.deaths.reduce((v, p) => v + (p.team === team ? -1 : 1) * PIECE_VALUES[p.type], 0);
   const context = {
     team,
     visit: remaining => { stats.visits++; stats.maxDepth = Math.max(stats.maxDepth, searchDepth - remaining); },
     children: node => {
       const position = node.outcome.state, maximizing = position.turn === team;
-      return legalActions(position).map(action => {
+      const exchange = checkExchanges && node.root;
+      const gain = exchange ? material(node.outcome) : 0;
+      const children = legalActions(position).map(action => {
         const outcome = node.replies?.get(actionKey(action)) ?? simulate(position, action);
+        // Count simultaneous losses on both plies, before pruning replies.
+        if (exchange && outcome.state.winner === null && (gain < 0 || outcome.deaths.length)) {
+          const balance = gain + material(outcome);
+          if (balance < (node.root.exchange?.balance ?? 0)) node.root.exchange = { action, outcome, balance };
+        }
         const key = positionKey(outcome.state);
         const pathKeys = [...node.pathKeys, key];
         const repeated = !config.drawRules && (seen.get(key) || 0) + pathKeys.filter(k => k === key).length >= 3;
         return { action, outcome, pathKeys, terminal: outcome.state.winner !== null || repeated,
           immediate: evaluateFor(outcome.state, outcome.evaluationReport, config, team, repeated) };
       }).sort((a, b) => maximizing ? b.immediate - a.immediate : a.immediate - b.immediate).slice(0, replyBeam);
+      if (probeTraps && node.root) node.root.responses = children.slice(0, 3);
+      return children;
     }
   };
-  const adviceScores = new Map();
+  const shortlistScores = new Map(), maxGap = 8;
   const searchRoots = candidates => {
     let best = null, bestScore = -Infinity;
     for (const candidate of candidates) {
-      const node = { ...candidate, pathKeys: [positionKey(candidate.outcome.state)] };
+      const node = { ...candidate, root: candidate, pathKeys: [positionKey(candidate.outcome.state)] };
       const bonus = adviceDiversity ? 0 : candidate.progress + candidate.immediate * .00001 + tieNoise(seed, state.ply, candidate.action);
-      const score = alphaBeta(node, searchDepth - 1, adviceDiversity && !advisor ? -Infinity : bestScore - (advisor ? 8 : 0) + candidate.penalty - bonus, Infinity, context) - candidate.penalty + bonus;
+      const threshold = adviceDiversity && !advisor ? -Infinity : bestScore - (advisor || varyOpening ? maxGap : 0);
+      const score = alphaBeta(node, searchDepth - 1, threshold + candidate.penalty - bonus, Infinity, context) - candidate.penalty + bonus;
+      if (probeTraps) candidate.orderScore = score;
       if (options.showcaseCandidates) showcaseCandidates.push({ action: candidate.action, score });
-      if (adviceDiversity && (!advisor || score > bestScore - 8)) adviceScores.set(candidate, score);
+      if ((adviceDiversity || varyOpening) && score > threshold) shortlistScores.set(candidate, score);
       if (score > bestScore) { best = candidate; bestScore = score; }
     }
     return { best, bestScore };
@@ -657,7 +713,7 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
     // rescue every safe root regardless of its static rank when necessary.
     const startNodes = stats.nodes;
     const selected = inspect(best);
-    stats.defense = { checked: 1, fallback: !selected.safe, selectedBefore: selected.status, candidates: 0, oldBeamCandidates: beam.length, addedBeyondOldBeam: [], selectedOutsideOldBeam: !beam.includes(best), status: selected.status };
+    stats.defense = { checked: checked.size, fallback: !selected.safe, selectedBefore: selected.status, candidates: 0, oldBeamCandidates: beam.length, addedBeyondOldBeam: [], selectedOutsideOldBeam: !beam.includes(best), status: selected.status };
     if (!selected.safe) {
       const safe = eligible.filter(candidate => inspect(candidate).safe);
       stats.defense.checked = checked.size;
@@ -677,25 +733,121 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
         stats.defense.status = 'no-safe-root';
       }
     }
-    if (adviceDiversity) {
+    // A trade or a quiet move can expose a more valuable piece. Test
+    // omitted moves against the refutation before a full two-ply search.
+    if (best.exchange && selected.safe) {
+      const { action: counter, balance } = best.exchange;
+      const alternatives = [];
+      const atRisk = new Set(best.exchange.outcome.deaths.filter(p => p.team === team).map(p => p.id));
+      const captured = new Set(best.outcome.deaths.filter(p => p.team !== team).map(p => p.id));
+      const priority = c => Number(atRisk.has(c.action.id)) + Number(c.outcome.deaths.some(p => captured.has(p.id)));
+      const omitted = eligible.filter(c => !c.terminal && !beam.includes(c)).sort((a, b) => priority(b) - priority(a));
+      for (const candidate of omitted) {
+        const position = candidate.outcome.state;
+        if (legalActions(position).some(a => a.id === counter.id && a.to.q === counter.to.q && a.to.r === counter.to.r)) {
+          const reply = simulate(position, counter);
+          if (reply.state.winner !== team && (reply.state.winner !== null
+            || material(candidate.outcome) + material(reply) <= balance)) continue;
+        }
+        alternatives.push(candidate);
+        if (alternatives.length === rootBeam) break;
+      }
+      stats.exchange = { balance, alternatives: alternatives.length, replaced: false };
+      if (alternatives.length) {
+        stats.rootCandidates += alternatives.length;
+        const other = searchRoots(alternatives);
+        if (other.bestScore > bestScore && (other.best.exchange?.balance ?? 0) > balance && inspect(other.best).safe) {
+          best = other.best;
+          bestScore = other.bestScore;
+          stats.exchange.replaced = true;
+          stats.exchange.after = best.exchange?.balance ?? 0;
+          stats.defense.status = inspect(best).status;
+          stats.defense.selectedSafeRank = ranked.indexOf(best) + 1;
+          stats.defense.selectedOutsideOldBeam = true;
+        }
+      }
+    }
+    if (probeTraps && !best.terminal && stats.defense.status !== 'no-safe-root') {
+      // Extend the strongest enemy replies by a full defense and counterattack.
+      // One refutation is enough, but it must defeat EVERY legal defense.
+      // An unfinished probe cannot reject a move or approve a replacement.
+      const start = stats.nodes, limit = start + 6000;
+      const probe = stats.trapProbe = { refuted: null, replaced: false, limited: false };
+      const survives = (candidate, refutation) => {
+        const responses = [...(candidate.responses || [])];
+        if (refutation && !responses.some(r => actionKey(r.action) === actionKey(refutation))) {
+          const position = candidate.outcome.state;
+          const action = legalActions(position).find(a => actionKey(a) === actionKey(refutation));
+          if (action) responses.unshift({ action, outcome: simulate(position, action) });
+        }
+        for (const { action, outcome } of responses) {
+          if (outcome.state.winner !== null) continue;
+          let escape = false;
+          for (const defense of legalActions(outcome.state)) {
+            if (stats.nodes >= limit) { probe.limited = true; return false; }
+            const next = simulate(outcome.state, defense).state;
+            if (replySafety(next, team, legalActions, simulate).safe) { escape = true; break; }
+          }
+          if (!escape) {
+            if (!refutation) probe.refuted = publicAction(action);
+            return false;
+          }
+        }
+        return true;
+      };
+      if (!survives(best) && probe.refuted) {
+        probe.rejected = publicAction(best.action);
+        // Cutoff scores only order alternatives. Re-score the replacement
+        // with a fresh window before publishing its evaluation.
+        const alternatives = eligible.filter(c => c !== best && c.orderScore !== undefined)
+          .sort((a, b) => b.orderScore - a.orderScore);
+        for (const candidate of alternatives) {
+          if (stats.nodes >= limit) { probe.limited = true; break; }
+          if (!inspect(candidate).safe || !survives(candidate, probe.refuted)) continue;
+          ({ best, bestScore } = searchRoots([candidate]));
+          probe.replaced = true;
+          stats.defense.status = inspect(best).status;
+          stats.defense.selectedSafeRank = ranked.indexOf(best) + 1;
+          stats.defense.selectedOutsideOldBeam = !beam.includes(best);
+          break;
+        }
+      }
+      probe.nodes = stats.nodes - start;
+      stats.defense.checked = checked.size;
+    }
+    if (adviceDiversity || varyOpening && !stats.exchange?.replaced && !best.terminal && !best.outcome.deaths.length) {
       // Eight points is a small positional difference: the cheapest unit costs 300.
       // Only exact full-window root scores can enter this comparison.
-      const maxGap = 8, pool = [];
+      const pool = [];
       if (Math.abs(bestScore) < 1e6 && stats.defense.status !== 'no-safe-root') {
-        for (const [candidate, score] of [...adviceScores].sort((a, b) => b[1] - a[1])) {
+        for (const [candidate, score] of [...shortlistScores].sort((a, b) => b[1] - a[1])) {
           if (score > bestScore + 1e-8 || bestScore - score > maxGap) continue;
+          if (varyOpening && (candidate.terminal || candidate.outcome.deaths.length)) continue;
           if (!inspect(candidate).safe) continue;
           pool.push({ candidate, score });
           if (pool.length === 4) break;
         }
       }
       if (!pool.length) pool.push({ candidate: best, score: bestScore });
-      let random = (choiceSeed >>> 0) + 0x9e3779b9;
+      let random = ((choiceSeed + (varyOpening ? Math.imul(state.ply, 0x9e3779b9) : 0)) >>> 0) + 0x9e3779b9;
       random = Math.imul(random ^ random >>> 16, 0x21f0aaad);
       random = Math.imul(random ^ random >>> 15, 0x735a2d97);
       random = (random ^ random >>> 15) >>> 0;
-      const selected = pool[Math.floor(random / 4294967296 * pool.length)];
-      stats.adviceDiversity = { candidates: pool.length, maxGap, bestScore,
+      // Prefer developing fighters without excluding a retreat or support move.
+      // All choices already passed the same safety and score checks.
+      const target = varyOpening && !training && depth === 2 && pool.length > 1
+        && state.pieces.find(p => p.team !== team && p.type === 'defenseLamp');
+      let total = 0;
+      for (const item of pool) {
+        const { action } = item.candidate;
+        const advance = target && isCombatUnit(action)
+          ? distance(action.from, target, config) - distance(action.to, target, config) : 0;
+        total += 1 + Math.max(0, advance);
+        item.until = total;
+      }
+      const draw = random / 4294967296 * total;
+      const selected = pool.find(item => draw < item.until);
+      stats[varyOpening ? 'openingDiversity' : 'adviceDiversity'] = { candidates: pool.length, maxGap, bestScore,
         selectedScore: selected.score, gap: bestScore - selected.score,
         options: pool.map(item => ({ action: item.candidate.action.pass ? { pass: true } : { id: item.candidate.action.id, to: item.candidate.action.to }, score: item.score })) };
       best = selected.candidate; bestScore = selected.score;
@@ -839,6 +991,7 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
         stats.defense.checked = checked.size;
       }
     }
+    stats.defense.checked = checked.size;
     stats.defense.nodes = stats.nodes - startNodes;
     stats.defense.replies = [...checked.values()].reduce((sum, result) => sum + result.replies, 0);
   }
@@ -846,5 +999,14 @@ function chooseBotAction(inputState, inputConfig, options = {}) {
   return finish(best.action.pass ? { pass: true } : { id: best.action.id, to: best.action.to });
 }
 
-return {chooseBotAction,botPositionKey};
+// Red is positive, independent of the side to move. Material uses 100 per
+// value unit internally, so division by the archer's value gives 100 per archer.
+function positionAdvantage(state, config, report) {
+  if (state.winner !== null) return null;
+  const score = evaluate(state, report, config, 1, false);
+  const points = Math.round(Math.abs(score) / PIECE_VALUES.archer);
+  return points && score < 0 ? -points : points;
+}
+
+return {chooseBotAction,botPositionKey,positionAdvantage};
 }

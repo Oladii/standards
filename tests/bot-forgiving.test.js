@@ -424,8 +424,11 @@ for (const [targets, coordinates] of [
   });
 }
 
+// Moving only the banner by one hex changes whether the shield exchange
+// allows an archer to force defeat on the next turn.
+const exchangePosition = r => trainingPosition(closingArmy, [[-4, 2], [-3, 1], [-1, r], [1, 0], [1, -2], [-2, 2], [5, -3], [-2, 3]]);
 test('training answers a winning threat without taking a player figure when a quiet defense exists', () => {
-  const original = trainingPosition(closingArmy, [[-4, 2], [-3, 1], [-1, -3], [1, 0], [1, -2], [-2, 2], [5, -3], [-2, 3]]);
+  const original = exchangePosition(-4);
   for (const team of [0, 1]) {
     const state = mirrorTrainingPosition(original, team);
     assert.ok(playerCanWin({ ...state, turn: 1 - team }, DEFAULT_CONFIG, team));
@@ -434,6 +437,36 @@ test('training answers a winning threat without taking a player figure when a qu
     assert.equal(training.stats.trainingRules.quietDefense, true);
     assert.equal(training.stats.planningDepth, ordinary.stats.planningDepth);
     assert.ok(capturedFromPlayer(apply(state, DEFAULT_CONFIG, ordinary.action), team) > 0);
+    const next = apply(state, DEFAULT_CONFIG, training.action);
+    assert.equal(capturedFromPlayer(next, team), 0);
+    assert.equal(playerCanWin(next.state, DEFAULT_CONFIG, team), false);
+  }
+});
+
+test('experienced bot rejects a seemingly safe exchange if every subsequent defense loses', () => {
+  for (const team of [0, 1]) {
+    const state = mirrorTrainingPosition(exchangePosition(-3), team);
+    const { action, stats } = chooseBotAction(state, DEFAULT_CONFIG, ordinaryOptions);
+    const { rejected, refuted, replaced, limited } = stats.trapProbe;
+    assert.ok(replaced && !limited);
+    const exchange = apply(state, DEFAULT_CONFIG, rejected);
+    assert.ok(capturedFromPlayer(exchange, team) > 0);
+    assert.equal(playerCanWin(exchange.state, DEFAULT_CONFIG, team), false);
+    const escapes = position => {
+      const after = apply(position, DEFAULT_CONFIG, refuted).state;
+      assert.equal(after.winner, null);
+      return legalReplies(after, DEFAULT_CONFIG).filter(defense => {
+        const next = apply(after, DEFAULT_CONFIG, defense).state;
+        return next.winner === team || (next.winner === null && legalReplies(next, DEFAULT_CONFIG).every(counter => {
+          const winner = apply(next, DEFAULT_CONFIG, counter).state.winner;
+          return winner === team || winner === null;
+        }));
+      });
+    };
+    assert.equal(escapes(exchange.state).length, 0);
+    assert.ok(escapes(apply(state, DEFAULT_CONFIG, action).state).length > 0);
+    const training = chooseBotAction(state, DEFAULT_CONFIG, trainingOptions);
+    assert.equal(training.stats.trainingRules.quietDefense, true);
     const next = apply(state, DEFAULT_CONFIG, training.action);
     assert.equal(capturedFromPlayer(next, team), 0);
     assert.equal(playerCanWin(next.state, DEFAULT_CONFIG, team), false);

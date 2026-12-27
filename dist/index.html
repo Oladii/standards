@@ -153,7 +153,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <p class="muted tiny">Нажми на фигуру и пустую клетку, чтобы переставить её. Палитра добавляет фигуры, ластик удаляет. «Рассчитать» проверяет бой один раз.</p>
           <button id="editor-done" class="button primary full">Готово</button>
         </div>
-        <div class="panel-footer"><div id="sound-control"><button id="sound-toggle" class="button subtle" type="button" aria-label="Громкость" aria-expanded="false" aria-controls="sound-scale" data-muted="false" title="Громкость: 50%"><span data-sound-icon="on" aria-hidden="true"></span><span data-sound-icon="off" aria-hidden="true"></span><span data-sound-icon="close" aria-hidden="true"></span></button><div id="sound-scale" hidden><input id="sound-volume" type="range" min="0" max="100" step="1" value="50" aria-label="Громкость"><output id="sound-value" for="sound-volume">50%</output></div></div><span class="version" id="app-version"><span><span id="version-number" data-rules-version="0.1.192">0.1.192</span><span id="version-channel"></span></span><span id="version-build" data-built-at="2026-12-26T19:40:19.666Z">26.12.2026, 22:40:19</span></span></div>
+        <div class="panel-footer"><div id="sound-control"><button id="sound-toggle" class="button subtle" type="button" aria-label="Громкость" aria-expanded="false" aria-controls="sound-scale" data-muted="false" title="Громкость: 50%"><span data-sound-icon="on" aria-hidden="true"></span><span data-sound-icon="off" aria-hidden="true"></span><span data-sound-icon="close" aria-hidden="true"></span></button><div id="sound-scale" hidden><input id="sound-volume" type="range" min="0" max="100" step="1" value="50" aria-label="Громкость"><output id="sound-value" for="sound-volume">50%</output></div></div><span class="version" id="app-version"><span><span id="version-number" data-rules-version="0.1.192">0.1.193</span><span id="version-channel"></span></span><span id="version-build" data-built-at="2026-12-27T14:58:38.306Z">27.12.2026, 17:58:38</span></span></div>
       </aside>
       <div class="arena-column">
         <div id="update-notice" class="update-notice" role="status" hidden>Доступно обновление игры. Обнови вкладку, чтобы применить его</div>
@@ -167,6 +167,10 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </section>
         <div class="scoreboard" id="scoreboard"></div>
         <div class="board-wrap"><svg id="board" focusable="false" tabindex="-1" preserveAspectRatio="xMidYMin meet" role="group" aria-label="Поле игры" aria-describedby="board-keyboard-help" xmlns="http://www.w3.org/2000/svg"></svg><p id="board-keyboard-help">Стрелки перемещают фокус по клеткам. Enter или пробел выбирает фигуру или делает ход</p></div>
+        <output id="advantage" aria-label="Перевес" aria-atomic="true" title="Оценка позиции с учётом фигур, их расстановки и угроз. 100 пунктов — базовая ценность одного лукаря." hidden>
+          <span class="advantage-bar" aria-hidden="true"></span>
+          <strong id="advantage-score"></strong>
+        </output>
         <div class="board-footer"><button id="show-hint" class="button subtle" type="button" aria-expanded="false" aria-controls="move-hint" disabled>Подсказать ход</button><div class="turn-actions"><button id="undo" class="button subtle" title="Отменить последнее действие"><span>Отменить ход</span></button><button id="review-previous" class="button subtle history-arrow" title="Шаг назад" aria-label="Шаг назад" disabled></button><button id="review-current" class="button subtle history-arrow" title="Шаг вперёд" aria-label="Шаг вперёд" disabled></button><button id="pass-turn" class="button outline" hidden>Пропустить</button></div></div>
       </section>
       </div>

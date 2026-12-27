@@ -6,6 +6,7 @@ import { CAVALRY_CONFIG, DEFAULT_CONFIG, WIDE_PLAYTEST_CONFIG, PREVIOUS_WIDE_SUP
 import { consumeNewGameRefresh, refreshNewGamePage, hasNewerGameVersion, needsNewGame, latestGameVersion } from './new-game-refresh.js';
 import { isCombatUnit, clone, key, cells, validateConfig, validateState, createGame, analyze, inspectCell, effective, reachable, movementArea, movementPath, shieldCanRetreat, archerHasEdgeBonus, move, pass, resolve } from './engine.js';
 import { BotRunner, BOT_DIFFICULTIES, readBotDifficulty } from './bot-client.js';
+import { positionAdvantage } from './bot.js';
 import { classifyPosition, prepareStartPosition } from './start-position.js';
 import { DEFAULT_START_CHOICES, resolveStartChoices } from './start-preferences.js';
 import { createMovementPlan, sampleMovement, MovementAnimator, CombatAnimator, DEATH_EFFECT_DURATION } from './move-animation.js';
@@ -196,6 +197,7 @@ let boardFocus = null, restoringBoardFocus = false;
 let selected = null, editor = false, tool = 'shield', editorTeam = 0, hover = null, inspection = null, toastTimer;
 let report = analyze(state, config), available = [], ready = false;
 const STORAGE = archiveIsSite ? 'lamps-prototype-v1' : 'lamps-local-r5-5-4-mixed';
+let botSeed = null;
 const PRESET_REVISION = 1;
 const START_PREFS_REVISION = 2;
 let presetUpdated = false, balanceUpdated = false, commanderUpdated = false;
@@ -576,6 +578,20 @@ function applyBotAction(candidate) {
   catch { cancelMovement(); render(); }
   return true;
 }
+function newBotSeed() {
+  const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+  botSeed = seed === botSeed ? (seed + 1) >>> 0 : seed;
+  try { localStorage.setItem(`${STORAGE}-bot-seed`, String(botSeed)); } catch { /* Keep the same seed in memory. */ }
+  return botSeed;
+}
+function localBotSeed() {
+  if (botSeed !== null) return botSeed;
+  try {
+    const saved = localStorage.getItem(`${STORAGE}-bot-seed`);
+    if (saved !== null && /^\d+$/.test(saved) && Number(saved) <= 0xffffffff) return botSeed = Number(saved);
+  } catch { /* The game is still playable without storage. */ }
+  return newBotSeed();
+}
 function startBot() {
   if (botFailures >= 2) {
     applyBotAction(fallbackBotAction());
@@ -588,7 +604,7 @@ function startBot() {
   state.pieces.filter(piece => piece.team === state.turn).length);
   const recovery = botFailures > 0;
   const difficulty = BOT_DIFFICULTIES[botDifficulty];
-  const options = { ...difficulty, depth: recovery ? 1 : difficulty.depth, seed: 17001, initialOwnCount, ...recentBotHistory(rulesKey) };
+  const options = { ...difficulty, depth: recovery ? BOT_DIFFICULTIES.easy.depth : difficulty.depth, seed: localBotSeed(), initialOwnCount, ...recentBotHistory(rulesKey) };
   const stillCurrent = () => state === requestedState && config === requestedConfig && isBotTurn() && !reviewingTurn;
   const retry = () => {
     if (!stillCurrent()) return;
@@ -750,9 +766,10 @@ function renderInspector(context) {
   const desktop = !document.body.classList.contains('mobile-game');
   const names = { move: 'Шаг', damage: 'Урон', range: 'Дальность атаки', fortitude: 'Стойкость' };
   const recipients = config.isolateSupport ? 'боевых фигур' : 'всех союзников';
+  const cavalryMove = 'Раз за ход может перескочить через врага на свободную клетку сразу за ним. На это уходят два шага';
   const descriptions = {
-    rider: 'Стреляет после перемещения. За два шага может пройти через одного врага на свободную клетку сразу за ним по прямой.',
-    heavy: 'Атакует соседние клетки. За два шага может пройти через одного врага на свободную клетку сразу за ним по прямой.',
+    rider: `Стреляет по прямой с той клетки, где остановился. ${cavalryMove}`,
+    heavy: `Бьёт всех соседних врагов. ${cavalryMove}. Не прикрывает союзников от стрел`,
     scoutLamp: `Увеличивает дальность ${config.army?.riders ? 'пеших и конных' : 'союзных'} лучников на ${base.rangeBonus}. Не увеличивает дальность щитоносцев. ${base.damage > 0 && base.range > 0 ? `Атакует самостоятельно: урон ${base.damage}, дальность ${base.range}. Дальность не увеличивается от аур.` : 'Может атаковать только рядом с союзным ветераном'}`,
     shield: `Ходит вперёд и вбок, сражается вблизи и прикрывает соседних ${config.shieldDefenseOnly ? 'союзных щитоносцев' : 'союзников'}. Завершив ход на чужом краю, получает постоянное усиление`,
     archer: `Стреляет издалека, прячется за щитоносцами. Союзные ауры усиливают урон, дальность и стойкость. ${config.archerEdgeDamageBonus > 0 ? `Достигнув чужого края, навсегда получает +${config.archerEdgeDamageBonus} к урону и венок, даже после отхода. Ауру ветерана не получает.` : 'В правилах этой партии усиление лукаря за край не включено.'}${base.aura > 0 && base.damageBonus > 0 ? ' Его аура усиливает атаку союзников, кроме него самого.' : ''}`,
@@ -831,8 +848,8 @@ function unitReferenceMarkup(promotionOpen = false, archerPromotionOpen = false)
     if (type === 'horn') aura = `Аура ${stats.aura} ${plural(stats.aura, ['клетка', 'клетки', 'клеток'])}: урон ${recipients} +${stats.damageBonus}`;
     if ((type === 'attackLamp' || type === 'horn') && stats.rangeBonus > 0) aura += `, дальность ${config.army.riders ? 'пеших и конных лучников' : 'лукарей'} +${stats.rangeBonus}`;
     if (type === 'defenseLamp') aura = `Аура ${stats.aura} ${plural(stats.aura, ['клетка', 'клетки', 'клеток'])}: стойкость${config.isolateSupport ? ' боевых фигур' : ''} +${stats.defenseBonus}`;
-    if (type === 'rider') aura = 'Стреляет с конечной клетки. За ход может пройти через одного врага, потратив два шага. Клетка сразу за врагом по прямой должна быть свободна.';
-    if (type === 'heavy') aura = 'Проходит через врага так же, как конный лучник. Атакует только соседние клетки. Не прикрывает союзников от стрел.';
+    if (type === 'rider') aura = 'Как пеший, только мобильнее, бьёт сильнее, но не так далеко';
+    if (type === 'heavy') aura = 'Таран вражеского строя. Может перескакивать через врагов';
     if (type === 'shield') aura = shieldDescriptionMarkup(promotionOpen);
     return `<tr data-reference-type="${type}"><th scope="row"><span class="reference-unit">${LABELS[type]}</span></th>${fields.map(field => `<td data-stat="${field}">${stats[field]}</td>`).join('')}</tr>${aura ? `<tr class="reference-aura" data-reference-aura="${type}"><td colspan="5">${aura}</td></tr>` : ''}`;
   }).join('');
@@ -1005,6 +1022,27 @@ function renderStartSettings() {
   $('#configure-position').disabled = positionKind !== 'custom' || refreshingNewGame;
   $('#configure-position').hidden = positionKind !== 'custom';
 }
+function renderAdvantage(position) {
+  const meter = $('#advantage');
+  if (gamePhase !== 'playing' || editor || position.winner !== null) {
+    meter.hidden = true;
+    return;
+  }
+  // Keep the last settled score while pieces move or disappear in groups.
+  if (movement || roomMovePreview || combat && combat.phase !== 'review') return;
+  const score = positionAdvantage(position, config, report);
+  const leader = score > 0 ? 'red' : score < 0 ? 'blue' : 'even';
+  if (meter.dataset.leader !== leader) {
+    meter.dataset.leader = leader;
+    meter.setAttribute('aria-label', score > 0 ? 'Перевес красных' : score < 0 ? 'Перевес синих' : 'Равная позиция');
+  }
+  const value = $('#advantage-score'), label = score ? `+${Math.abs(score)}` : '0';
+  if (value.textContent !== label) value.textContent = label;
+  // Compress large leads on the bar only. The number always shows the full score.
+  const redShare = 50 + 50 * score / (200 + Math.abs(score));
+  meter.style.setProperty('--red-share', `${redShare}%`);
+  meter.hidden = false;
+}
 function render(deaths = [], restoredIds) {
   boardDrag?.cancel();
   tableRattle?.cancel();
@@ -1037,6 +1075,7 @@ function render(deaths = [], restoredIds) {
   $('#board').setAttribute('data-combat-phase', combat?.phase || 'idle');
   renderGameResult(state);
   renderScoreboard(state);
+  renderAdvantage(state);
   $('#unit-reference').innerHTML = unitReferenceMarkup(Boolean($('#unit-reference [data-shield-promotion]')?.open), Boolean($('#unit-reference [data-archer-promotion]')?.open));
   $('#config-summary').innerHTML = `<div class="summary-row"><span>Групп на игрока</span><strong>${config.army.groups}</strong></div><div class="summary-row"><span>Состав группы</span><strong>${config.army.shields} ${plural(config.army.shields, ['щитоносец', 'щитоносца', 'щитоносцев'])} + ${config.army.archers} ${plural(config.army.archers, ['лукарь', 'лукаря', 'лукарей'])}</strong></div>${config.army.riders ? `<div class="summary-row"><span>Конные лучники / тяжёлая конница</span><strong>${config.army.riders} / ${config.army.heavy}</strong></div>` : ''}<div class="summary-row"><span>Барабаны / горны / знамёна / командиры</span><strong>${config.army.attackLamps} / ${config.army.horns ?? 0} / ${config.army.defenseLamps} / ${config.army.scoutLamps}</strong></div><div class="summary-row"><span>Дополнительно в центре</span><strong>${(config.army.centralShields ?? 0) + (config.army.rearShields ?? 0)} щитоносцев / ${config.army.rearArchers ?? 0} лукарей</strong></div><div class="summary-row"><span>Стрельба</span><strong>${config.geometry === 'hex' ? '6 лучей через грани' : config.experiments.squareDiagonals ? '8 направлений' : '4 направления'}</strong></div>`;
   $('#editor-controls').hidden = !editor;
@@ -1216,6 +1255,7 @@ function startGame() {
     const next = prepareStartPosition(state, config, startingTeam());
     startPreferences = currentStartPreferences();
     resetBotContext(); state = next; gamePhase = 'playing'; positionKind = classifyPosition(state, config); gameVersion = CURRENT_GAME_VERSION;
+    if (playMode === 'bot') newBotSeed();
     archiveRecorder.start(archiveGameMetadata());
     if (state.winner === null) startBattleIntro();
     else archiveRecorder.record('finish', { config, state, outcome: { winner: state.winner } });
