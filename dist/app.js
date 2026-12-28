@@ -624,12 +624,16 @@ function boardMarkup(restoredIds) {
   const boardBounds = { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
   if (boardCamera) boardCamera.setBounds(boardBounds);
   else $('#board').setAttribute('viewBox', `${boardBounds.x} ${boardBounds.y} ${boardBounds.width} ${boardBounds.height}`);
-  const occupied = new Map(state.pieces.map(p => [key(p.q, p.r), p])), destinations = new Set(available.map(c => key(c.q, c.r)));
+  const occupied = new Map(state.pieces.map(p => [key(p.q, p.r), p]));
   const selectedPiece = state.pieces.find(p => p.id === selected);
   const turn = movement?.piece.team ?? state.turn;
   const playerTeam = playMode === 'bot' ? humanTeam : playMode === 'online' ? roomView?.selfSeat : turn;
   const showMoveHighlights = !movement?.undoSteps && !movement?.finishReview && turn === playerTeam;
-  const movementCells = new Set(selectedPiece && !editor && available.length ? movementArea(selectedPiece, state, config).map(c => key(c.q, c.r)) : []);
+  const showEnemyMoves = selectedPiece && playerTeam != null && selectedPiece.team !== playerTeam
+    && !editor && gamePhase === 'playing' && state.winner === null && !reviewingTurn && !movement && !combat && !currentDeaths.length;
+  // Only the player's actionable moves belong in available.
+  const destinations = new Set((showEnemyMoves ? reachable(selectedPiece, state, config) : available).map(c => key(c.q, c.r)));
+  const movementCells = new Set(destinations.size ? movementArea(selectedPiece, state, config).map(c => key(c.q, c.r)) : []);
   if (!board.some(cell => key(cell.q, cell.r) === boardFocus)) {
     const first = selectedPiece || state.pieces.find(piece => piece.team === state.turn) || board[0];
     boardFocus = first ? key(first.q, first.r) : null;
@@ -640,11 +644,12 @@ function boardMarkup(restoredIds) {
     const k = key(c.q, c.r), p = occupied.get(k), { x, y } = points[index];
     const classes = ['cell'];
     if (p && !editor && playerTeam != null) classes.push(p.team === playerTeam ? 'ally' : 'enemy');
-    if (destinations.has(k) && !editor && selectedPiece?.team === state.turn) classes.push('reachable');
-    if (showMoveHighlights && p && (movementCells.has(k) || movement?.piece.id === p.id)) classes.push('movement-range');
+    const destination = destinations.has(k);
+    if (destination) classes.push(showEnemyMoves ? 'enemy-reachable' : 'reachable');
+    if (p && (movementCells.has(k) || (showMoveHighlights && movement?.piece.id === p.id))) classes.push(showEnemyMoves ? 'enemy-range' : 'movement-range');
     if (showMoveHighlights && (movement ? c.q === movement.action.to.q && c.r === movement.action.to.r : p?.id === selected)) classes.push('selected');
     if (showMoveHighlights && movement && c.q === movement.action.to.q && c.r === movement.action.to.r) classes.push('move-destination');
-    const details = p ? `${TEAM_NAMES[p.team]}, ${LABELS[p.type]}${shieldCanRetreat(p, config) || archerHasEdgeBonus(p, config) ? '‑ветеран' : ''}` : 'пусто';
+    const details = p ? `${TEAM_NAMES[p.team]}, ${LABELS[p.type]}${shieldCanRetreat(p, config) || archerHasEdgeBonus(p, config) ? '‑ветеран' : ''}` : destination && showEnemyMoves ? 'возможный ход соперника' : 'пусто';
     let token = '';
     if (p && movement?.piece.id !== p.id) {
       const info = report.get(p.id);
@@ -1211,7 +1216,7 @@ function hoverCell(event) {
   if (tableRattle?.active) return;
   if (!k || k === hover) return; hover = k;
   const [q, r] = k.split(',').map(Number);
-  inspection = inspectCell(visibleState(), config, { q, r }, editor || gamePhase !== 'playing' || reviewingTurn || isBotTurn() ? null : selected, report);
+  inspection = inspectCell(visibleState(), config, { q, r }, editor || !humanCanMove() ? null : selected, report);
   paintAuras(); highlightSources();
 }
 function clearHover() { hover = null; inspection = null; paintAuras(); highlightSources(); }

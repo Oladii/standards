@@ -715,6 +715,8 @@ to{opacity:1}}
 #board .cell.selected .tile{fill:#e1e5cc;stroke:#b8bea3;stroke-width:1.3}
 #board .cell.move-destination .tile{fill:#c3c9ac;stroke:#a6b58b;stroke-width:1.3}
 #board .cell.reachable:hover .tile,#board .cell.movement-range:hover .tile,#board .cell.selected:hover .tile{stroke:#b8bea3;stroke-width:1.3}
+/* Match the green fill and border in HSL saturation and relative luminance. */
+:is(#board,.showcase-board) .cell:is(.enemy-reachable,.enemy-range,.enemy.selected) .tile{fill:hsl(0 32.47% 90.53%);stroke:hsl(0 17.2% 75.62%);stroke-width:1.3}
 .token-body-paint{isolation:isolate;pointer-events:none}
 .token-team-tint{mix-blend-mode:normal}
 .token-team-tint.north{opacity:1}
@@ -1558,7 +1560,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <p class="muted tiny">Нажми на фигуру и пустую клетку, чтобы переставить её. Палитра добавляет фигуры, ластик удаляет. «Рассчитать» проверяет бой один раз.</p>
           <button id="editor-done" class="button primary full">Готово</button>
         </div>
-        <div class="panel-footer"><div id="sound-control"><button id="sound-toggle" class="button subtle" type="button" aria-label="Громкость" aria-expanded="false" aria-controls="sound-scale" data-muted="false" title="Громкость: 50%"><span data-sound-icon="on" aria-hidden="true"></span><span data-sound-icon="off" aria-hidden="true"></span><span data-sound-icon="close" aria-hidden="true"></span></button><div id="sound-scale" hidden><input id="sound-volume" type="range" min="0" max="100" step="1" value="50" aria-label="Громкость"><output id="sound-value" for="sound-volume">50%</output></div></div><span class="version" id="app-version"><span><span id="version-number" data-rules-version="0.1.192">0.1.195</span><span id="version-channel"></span></span><span id="version-build" data-built-at="2026-12-27T17:44:24.480Z">27.12.2026, 20:44:24</span></span></div>
+        <div class="panel-footer"><div id="sound-control"><button id="sound-toggle" class="button subtle" type="button" aria-label="Громкость" aria-expanded="false" aria-controls="sound-scale" data-muted="false" title="Громкость: 50%"><span data-sound-icon="on" aria-hidden="true"></span><span data-sound-icon="off" aria-hidden="true"></span><span data-sound-icon="close" aria-hidden="true"></span></button><div id="sound-scale" hidden><input id="sound-volume" type="range" min="0" max="100" step="1" value="50" aria-label="Громкость"><output id="sound-value" for="sound-volume">50%</output></div></div><span class="version" id="app-version"><span><span id="version-number" data-rules-version="0.1.192">0.1.196</span><span id="version-channel"></span></span><span id="version-build" data-built-at="2026-12-28T20:29:15.239Z">28.12.2026, 23:29:15</span></span></div>
       </aside>
       <div class="arena-column">
         <div id="update-notice" class="update-notice" role="status" hidden>Доступно обновление игры. Обнови вкладку, чтобы применить его</div>
@@ -6906,10 +6908,16 @@ function renderShowcaseBattle(battle = createShowcaseBattle(), icons = {}, rende
   const width = Math.max(...points.map(point => point.x)) + 37 - minX, height = Math.max(...points.map(point => point.y)) + 40 - minY;
   const { position, report, selectedId, target, potentialDamage, sourceIds, attackPosition, moving, deaths, ghost, arrows, visibleCount } = view;
   const selected = position.pieces.find(piece => piece.id === selectedId);
-  const previewMoves = battle instanceof ShowcaseBattle ? battle.previewMoves : [];
+  const showEnemyMoves = selected?.team === 0 && !battle.busy && position.turn === 1 && position.winner === null;
+  const shownMoves = showEnemyMoves ? reachable(selected, position, config) : battle instanceof ShowcaseBattle ? battle.previewMoves : [];
+  const enemyArea = showEnemyMoves && shownMoves.length ? movementArea(selected, position, config) : [];
   const tiles = board.map(cell => {
-    const p = showcasePoint(cell), active = sameCell(selected, cell), previewable = previewMoves.some(route => sameCell(route, cell));
-    return `<g class="cell lesson-tile${active ? ' selected' : ''}${previewable ? ' reachable' : ''}${sameCell(target, cell) ? ' inspection-target' : ''}" data-showcase-cell="${cell.q},${cell.r}" role="button" tabindex="${`${cell.q},${cell.r}` === (battle.focusCell || (battle.sceneKey?`${position.pieces[0].q},${position.pieces[0].r}`:'-1,1')) ? 0 : -1}" aria-label="Клетка ${cell.q},${cell.r}${previewable ? ': доступный ход' : ''}"><polygon class="tile" points="${hexGridPolygon(p)}"/></g>`;
+    const p = showcasePoint(cell), active = sameCell(selected, cell), destination = shownMoves.some(route => sameCell(route, cell));
+    const selection = active ? (showEnemyMoves ? ' selected enemy' : ' selected') : '';
+    const moveClass = destination ? (showEnemyMoves ? ' enemy-reachable' : ' reachable')
+      : enemyArea.some(c => sameCell(c, cell)) ? ' enemy-range' : '';
+    const moveLabel = destination ? (showEnemyMoves ? ': возможный ход соперника' : ': доступный ход') : '';
+    return `<g class="cell lesson-tile${selection}${moveClass}${sameCell(target, cell) ? ' inspection-target' : ''}" data-showcase-cell="${cell.q},${cell.r}" role="button" tabindex="${`${cell.q},${cell.r}` === (battle.focusCell || (battle.sceneKey?`${position.pieces[0].q},${position.pieces[0].r}`:'-1,1')) ? 0 : -1}" aria-label="Клетка ${cell.q},${cell.r}${moveLabel}"><polygon class="tile" points="${hexGridPolygon(p)}"/></g>`;
   }).join('');
   const baseReport = ghost ? analyze(position, config) : report;
   const pieces = position.pieces.map(piece => {
@@ -8409,12 +8417,16 @@ function boardMarkup(restoredIds) {
   const boardBounds = { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
   if (boardCamera) boardCamera.setBounds(boardBounds);
   else $('#board').setAttribute('viewBox', `${boardBounds.x} ${boardBounds.y} ${boardBounds.width} ${boardBounds.height}`);
-  const occupied = new Map(state.pieces.map(p => [key(p.q, p.r), p])), destinations = new Set(available.map(c => key(c.q, c.r)));
+  const occupied = new Map(state.pieces.map(p => [key(p.q, p.r), p]));
   const selectedPiece = state.pieces.find(p => p.id === selected);
   const turn = movement?.piece.team ?? state.turn;
   const playerTeam = playMode === 'bot' ? humanTeam : playMode === 'online' ? roomView?.selfSeat : turn;
   const showMoveHighlights = !movement?.undoSteps && !movement?.finishReview && turn === playerTeam;
-  const movementCells = new Set(selectedPiece && !editor && available.length ? movementArea(selectedPiece, state, config).map(c => key(c.q, c.r)) : []);
+  const showEnemyMoves = selectedPiece && playerTeam != null && selectedPiece.team !== playerTeam
+    && !editor && gamePhase === 'playing' && state.winner === null && !reviewingTurn && !movement && !combat && !currentDeaths.length;
+  // Only the player's actionable moves belong in available.
+  const destinations = new Set((showEnemyMoves ? reachable(selectedPiece, state, config) : available).map(c => key(c.q, c.r)));
+  const movementCells = new Set(destinations.size ? movementArea(selectedPiece, state, config).map(c => key(c.q, c.r)) : []);
   if (!board.some(cell => key(cell.q, cell.r) === boardFocus)) {
     const first = selectedPiece || state.pieces.find(piece => piece.team === state.turn) || board[0];
     boardFocus = first ? key(first.q, first.r) : null;
@@ -8425,11 +8437,12 @@ function boardMarkup(restoredIds) {
     const k = key(c.q, c.r), p = occupied.get(k), { x, y } = points[index];
     const classes = ['cell'];
     if (p && !editor && playerTeam != null) classes.push(p.team === playerTeam ? 'ally' : 'enemy');
-    if (destinations.has(k) && !editor && selectedPiece?.team === state.turn) classes.push('reachable');
-    if (showMoveHighlights && p && (movementCells.has(k) || movement?.piece.id === p.id)) classes.push('movement-range');
+    const destination = destinations.has(k);
+    if (destination) classes.push(showEnemyMoves ? 'enemy-reachable' : 'reachable');
+    if (p && (movementCells.has(k) || (showMoveHighlights && movement?.piece.id === p.id))) classes.push(showEnemyMoves ? 'enemy-range' : 'movement-range');
     if (showMoveHighlights && (movement ? c.q === movement.action.to.q && c.r === movement.action.to.r : p?.id === selected)) classes.push('selected');
     if (showMoveHighlights && movement && c.q === movement.action.to.q && c.r === movement.action.to.r) classes.push('move-destination');
-    const details = p ? `${TEAM_NAMES[p.team]}, ${LABELS[p.type]}${shieldCanRetreat(p, config) || archerHasEdgeBonus(p, config) ? '‑ветеран' : ''}` : 'пусто';
+    const details = p ? `${TEAM_NAMES[p.team]}, ${LABELS[p.type]}${shieldCanRetreat(p, config) || archerHasEdgeBonus(p, config) ? '‑ветеран' : ''}` : destination && showEnemyMoves ? 'возможный ход соперника' : 'пусто';
     let token = '';
     if (p && movement?.piece.id !== p.id) {
       const info = report.get(p.id);
@@ -8996,7 +9009,7 @@ function hoverCell(event) {
   if (tableRattle?.active) return;
   if (!k || k === hover) return; hover = k;
   const [q, r] = k.split(',').map(Number);
-  inspection = inspectCell(visibleState(), config, { q, r }, editor || gamePhase !== 'playing' || reviewingTurn || isBotTurn() ? null : selected, report);
+  inspection = inspectCell(visibleState(), config, { q, r }, editor || !humanCanMove() ? null : selected, report);
   paintAuras(); highlightSources();
 }
 function clearHover() { hover = null; inspection = null; paintAuras(); highlightSources(); }

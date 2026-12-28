@@ -1,13 +1,11 @@
 // This adapter runs in the native game module and uses its live selection and move pipeline.
-let mobileTarget = null, mobileInspected = null;
+let mobileTarget = null;
 const auraOwners = {shield:'Щитоносца', archer:'Лукаря', attackLamp:'Барабана', defenseLamp:'Знамени', scoutLamp:'Командира', horn:'Горна'};
 // Keep the room controls on the waiting screen.
 $('#room-first-choice').before($('#room-panel'));
 function setMobileInspection(position) {
-  if (!selected) mobileInspected = null;
   if (mobileTarget && (!selected || !humanCanMove() || !available.some(c => c.q === mobileTarget.q && c.r === mobileTarget.r))) mobileTarget = null;
-  const piece = position.pieces.find(p => p.id === mobileInspected) ?? position.pieces.find(p => p.id === selected);
-  const cell = mobileTarget ?? piece;
+  const cell = mobileTarget ?? position.pieces.find(p => p.id === selected);
   hover = null;
   inspection = null;
   $('#board .mobile-origin')?.classList.remove('mobile-origin');
@@ -49,22 +47,14 @@ function mobileTap(q,r) {
   if (movement || combat || currentDeaths.length || tableRattle?.active) return;
   if (editor) { activateBoardCell(q,r); return; }
   const piece = visibleState().pieces.find(p => p.q === q && p.r === r);
-  const playerTeam = playMode === 'online' ? roomView?.selfSeat : humanTeam;
-  if (piece) mobileTarget = null;
-  if (piece && (piece.team !== playerTeam || reviewingTurn || isBotTurn())) {
-    mobileInspected = piece.id;
-    if (!selected || visibleState().pieces.find(p => p.id === selected)?.team !== playerTeam) { selected = piece.id; render(); }
-    else refreshMobileInspection();
-    return;
-  }
-  mobileInspected = null;
   if (piece) {
+    mobileTarget = null;
     if (hint?.action?.id === piece.id && selected === piece.id) render();
     else activateBoardCell(q,r);
   } else if (humanCanMove() && available.some(c => c.q === q && c.r === r)) {
     mobileTarget = {q,r};
     refreshMobileInspection();
-  }
+  } else if (!available.length) clearSelection();
 }
 const mobileFlag = $('#team-flag');
 function renderMobileTurn(position, result) {
@@ -100,13 +90,13 @@ $('#undo').setAttribute('aria-label', $('#undo').title);
 $('#pass-turn').setAttribute('aria-label', 'Пропустить ход');
 $('#pass-turn').innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 5 10 7-10 7ZM19 5v14"/></svg>';
 $('#cancel-move').onclick = () => {
-  mobileTarget = mobileInspected = null;
+  mobileTarget = null;
   render();
 };
 $('#commit').onclick = () => {
   if (!mobileTarget || !humanCanMove()) return;
   const {q,r} = mobileTarget;
-  mobileTarget = mobileInspected = null;
+  mobileTarget = null;
   activateBoardCell(q,r);
 };
 document.addEventListener('keydown', e => { if (['Tab','ArrowLeft','ArrowRight','ArrowDown','ArrowUp'].includes(e.key)) document.body.dataset.keys=''; },true);
@@ -123,7 +113,7 @@ $('.board-wrap').addEventListener('click', e => {
   press=null;
 });
 for (const id of ['undo','review-previous','review-current','show-hint']) {
-  $('#'+id).addEventListener('click',()=>{mobileInspected=mobileTarget=null;},true);
+  $('#'+id).addEventListener('click',()=>{mobileTarget=null;},true);
 }
 function menuPage(title,html) {
   $('#mobile-title').textContent=title;

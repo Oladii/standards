@@ -52,7 +52,7 @@ test('mobile selection shows incoming arrows without a hover and previews the ta
  const selectedReport = analyze(selectedPosition, DEFAULT_CONFIG);
  const layer = { innerHTML: '' };
  const context = vm.createContext({
-  selected: null, hover: null, inspection: null, mobileTarget: null, mobileInspected: null, movement: null, combat: null, currentDeaths: [],
+  selected: null, hover: null, inspection: null, mobileTarget: null, movement: null, combat: null, currentDeaths: [],
   playMode: 'bot', humanTeam: 1, config: DEFAULT_CONFIG, report: selectedReport, position: selectedPosition,
   available: [{q: 1, r: 0}], humanCanMove: () => true, visibleState: () => selectedPosition,
   document: { querySelectorAll: () => [] }, $: selector => selector === '#attack-lines' ? layer : null,

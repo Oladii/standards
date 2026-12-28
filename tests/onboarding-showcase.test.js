@@ -183,6 +183,10 @@ test('preview rejects occupied, unreachable and out-of-turn destinations and ded
   }
   battle.selectPiece('n-shield-left');
   assert.deepEqual(battle.previewMoves, []);
+  const html = renderShowcaseBattle(battle);
+  assert.match(html, /class="cell lesson-tile enemy-reachable"/);
+  assert.match(html, /class="cell lesson-tile enemy-range" data-showcase-cell="0,-1"[^>]*aria-label="Клетка 0,-1"/);
+  assert.doesNotMatch(html, /class="cell lesson-tile reachable"/);
   battle.preview({ q: 0, r: 0 }); assert.equal(battle.previewCell, null);
 });
 

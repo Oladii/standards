@@ -701,6 +701,8 @@ to{opacity:1}}
 #board .cell.selected .tile{fill:#e1e5cc;stroke:#b8bea3;stroke-width:1.3}
 #board .cell.move-destination .tile{fill:#c3c9ac;stroke:#a6b58b;stroke-width:1.3}
 #board .cell.reachable:hover .tile,#board .cell.movement-range:hover .tile,#board .cell.selected:hover .tile{stroke:#b8bea3;stroke-width:1.3}
+/* Match the green fill and border in HSL saturation and relative luminance. */
+:is(#board,.showcase-board) .cell:is(.enemy-reachable,.enemy-range,.enemy.selected) .tile{fill:hsl(0 32.47% 90.53%);stroke:hsl(0 17.2% 75.62%);stroke-width:1.3}
 .token-body-paint{isolation:isolate;pointer-events:none}
 .token-team-tint{mix-blend-mode:normal}
 .token-team-tint.north{opacity:1}

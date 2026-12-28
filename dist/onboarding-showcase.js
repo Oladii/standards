@@ -1,6 +1,6 @@
 import { CAVALRY_CONFIG, LABELS, TEAM_NAMES } from './rules.js';
 import { renderTokenBody } from './token-presentation.js';
-import { clone, cells, analyze, inspectCell, move, movementPath, reachable } from './engine.js';
+import { clone, cells, analyze, inspectCell, move, movementArea, movementPath, reachable } from './engine.js';
 import { hexGridPoint, hexGridPolygon, unitAppearance, inspectionDamageArrows, renderDamageArrows, damageArrowMarkers, renderMovingToken, renderDeathEffects, attackReachPresentation, auraCircleMarkup, lethalAttackPresentation, renderHintArrow } from './board-presentation.js';
 import { CombatAnimator, MovementAnimator, createMovementPlan } from './move-animation.js';
 
@@ -313,10 +313,16 @@ export function renderShowcaseBattle(battle = createShowcaseBattle(), icons = {}
   const width = Math.max(...points.map(point => point.x)) + 37 - minX, height = Math.max(...points.map(point => point.y)) + 40 - minY;
   const { position, report, selectedId, target, potentialDamage, sourceIds, attackPosition, moving, deaths, ghost, arrows, visibleCount } = view;
   const selected = position.pieces.find(piece => piece.id === selectedId);
-  const previewMoves = battle instanceof ShowcaseBattle ? battle.previewMoves : [];
+  const showEnemyMoves = selected?.team === 0 && !battle.busy && position.turn === 1 && position.winner === null;
+  const shownMoves = showEnemyMoves ? reachable(selected, position, config) : battle instanceof ShowcaseBattle ? battle.previewMoves : [];
+  const enemyArea = showEnemyMoves && shownMoves.length ? movementArea(selected, position, config) : [];
   const tiles = board.map(cell => {
-    const p = showcasePoint(cell), active = sameCell(selected, cell), previewable = previewMoves.some(route => sameCell(route, cell));
-    return `<g class="cell lesson-tile${active ? ' selected' : ''}${previewable ? ' reachable' : ''}${sameCell(target, cell) ? ' inspection-target' : ''}" data-showcase-cell="${cell.q},${cell.r}" role="button" tabindex="${`${cell.q},${cell.r}` === (battle.focusCell || (battle.sceneKey?`${position.pieces[0].q},${position.pieces[0].r}`:'-1,1')) ? 0 : -1}" aria-label="Клетка ${cell.q},${cell.r}${previewable ? ': доступный ход' : ''}"><polygon class="tile" points="${hexGridPolygon(p)}"/></g>`;
+    const p = showcasePoint(cell), active = sameCell(selected, cell), destination = shownMoves.some(route => sameCell(route, cell));
+    const selection = active ? (showEnemyMoves ? ' selected enemy' : ' selected') : '';
+    const moveClass = destination ? (showEnemyMoves ? ' enemy-reachable' : ' reachable')
+      : enemyArea.some(c => sameCell(c, cell)) ? ' enemy-range' : '';
+    const moveLabel = destination ? (showEnemyMoves ? ': возможный ход соперника' : ': доступный ход') : '';
+    return `<g class="cell lesson-tile${selection}${moveClass}${sameCell(target, cell) ? ' inspection-target' : ''}" data-showcase-cell="${cell.q},${cell.r}" role="button" tabindex="${`${cell.q},${cell.r}` === (battle.focusCell || (battle.sceneKey?`${position.pieces[0].q},${position.pieces[0].r}`:'-1,1')) ? 0 : -1}" aria-label="Клетка ${cell.q},${cell.r}${moveLabel}"><polygon class="tile" points="${hexGridPolygon(p)}"/></g>`;
   }).join('');
   const baseReport = ghost ? analyze(position, config) : report;
   const pieces = position.pieces.map(piece => {
