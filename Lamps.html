@@ -1560,7 +1560,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <p class="muted tiny">Нажми на фигуру и пустую клетку, чтобы переставить её. Палитра добавляет фигуры, ластик удаляет. «Рассчитать» проверяет бой один раз.</p>
           <button id="editor-done" class="button primary full">Готово</button>
         </div>
-        <div class="panel-footer"><div id="sound-control"><button id="sound-toggle" class="button subtle" type="button" aria-label="Громкость" aria-expanded="false" aria-controls="sound-scale" data-muted="false" title="Громкость: 50%"><span data-sound-icon="on" aria-hidden="true"></span><span data-sound-icon="off" aria-hidden="true"></span><span data-sound-icon="close" aria-hidden="true"></span></button><div id="sound-scale" hidden><input id="sound-volume" type="range" min="0" max="100" step="1" value="50" aria-label="Громкость"><output id="sound-value" for="sound-volume">50%</output></div></div><span class="version" id="app-version"><span><span id="version-number" data-rules-version="0.1.192">0.1.196</span><span id="version-channel"></span></span><span id="version-build" data-built-at="2026-12-28T20:29:15.239Z">28.12.2026, 23:29:15</span></span></div>
+        <div class="panel-footer"><div id="sound-control"><button id="sound-toggle" class="button subtle" type="button" aria-label="Громкость" aria-expanded="false" aria-controls="sound-scale" data-muted="false" title="Громкость: 50%"><span data-sound-icon="on" aria-hidden="true"></span><span data-sound-icon="off" aria-hidden="true"></span><span data-sound-icon="close" aria-hidden="true"></span></button><div id="sound-scale" hidden><input id="sound-volume" type="range" min="0" max="100" step="1" value="50" aria-label="Громкость"><output id="sound-value" for="sound-volume">50%</output></div></div><span class="version" id="app-version"><span><span id="version-number" data-rules-version="0.1.192">0.1.197</span><span id="version-channel"></span></span><span id="version-build" data-built-at="2027-01-01T16:00:11.787Z">01.01.2027, 19:00:11</span></span></div>
       </aside>
       <div class="arena-column">
         <div id="update-notice" class="update-notice" role="status" hidden>Доступно обновление игры. Обнови вкладку, чтобы применить его</div>
@@ -8791,11 +8791,6 @@ async function checkGameVersion() {
 function renderStartSettings() {
   for (const id of ['first-move', 'play-mode', 'human-side', 'bot-difficulty', 'position-kind', 'board-size']) $('#' + id).disabled = refreshingNewGame;
   $('#first-move').value = firstMove;
-  // The hosted room server uses a different medium formation.
-  const linkPlay = $('#play-mode option[value="online"]');
-  const localMedium = boardSizeForConfig(config) === 'standard';
-  if (linkPlay) linkPlay.disabled = localMedium;
-  if (localMedium) $('#play-mode').dataset.online = 'false';
   const choosingOnline = $('#play-mode').dataset.online === 'true' && playMode !== 'online';
   $('#start-dialog').dataset.playMode = choosingOnline ? 'online' : playMode;
   $('#start-game').disabled = refreshingNewGame;

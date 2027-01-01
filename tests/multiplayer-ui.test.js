@@ -91,6 +91,24 @@ test('desktop new-game modes retain their fields and disable only unavailable se
   assert.equal(ui.$('#bot-difficulty').disabled, false);
 });
 
+test('medium board allows selecting online play and shows room creation', () => {
+  const ui = setup({ mobile: false });
+  Object.assign(ui.context, { playMode: 'bot', gamePhase: 'setup', refreshingNewGame: false });
+  vm.runInContext(source("$('#play-mode').addEventListener('change'", "$('#board-size').addEventListener('change'"), ui.context);
+  vm.runInContext(source('function renderStartSettings()', 'function render('), ui.context);
+
+  const linkPlay = ui.$('#play-mode option[value="online"]');
+  assert.equal(ui.context.boardSizeForConfig(ui.context.config), 'standard');
+  ui.$('#play-mode').value = 'online';
+  ui.$('#play-mode').events.change({ target: ui.$('#play-mode') });
+  ui.context.renderStartSettings();
+
+  assert.equal(linkPlay.disabled, false);
+  assert.equal(ui.$('#play-mode').dataset.online, 'true');
+  assert.equal(ui.$('#start-dialog').dataset.playMode, 'online');
+  assert.equal(ui.$('#start-game').textContent, 'Создать комнату');
+});
+
 test('mobile online setup hides the separate difficulty field as well as the side field', () => {
   const ui = setup();
   Object.assign(ui.context, { playMode: 'bot', gamePhase: 'setup', refreshingNewGame: false, boardSizeForConfig: () => 'small' });

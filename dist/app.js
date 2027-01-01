@@ -998,11 +998,6 @@ async function checkGameVersion() {
 function renderStartSettings() {
   for (const id of ['first-move', 'play-mode', 'human-side', 'bot-difficulty', 'position-kind', 'board-size']) $('#' + id).disabled = refreshingNewGame;
   $('#first-move').value = firstMove;
-  // The hosted room server uses a different medium formation.
-  const linkPlay = $('#play-mode option[value="online"]');
-  const localMedium = boardSizeForConfig(config) === 'standard';
-  if (linkPlay) linkPlay.disabled = localMedium;
-  if (localMedium) $('#play-mode').dataset.online = 'false';
   const choosingOnline = $('#play-mode').dataset.online === 'true' && playMode !== 'online';
   $('#start-dialog').dataset.playMode = choosingOnline ? 'online' : playMode;
   $('#start-game').disabled = refreshingNewGame;
